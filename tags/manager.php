@@ -26,6 +26,9 @@ class manager
 	public const MAX_NAME_LENGTH = 50;
 	public const MAX_NAME_STORAGE_LENGTH = 255;
 
+	/** @var cache Cache driver */
+	protected $cache;
+
 	/** @var driver_interface Database connection */
 	protected $db;
 
@@ -41,30 +44,27 @@ class manager
 	/** @var string Forums table */
 	protected $forums_table;
 
-	/** @var cache|null Cache driver */
-	protected $cache;
-
 	/** @var array|null Request-local tag catalog */
 	protected $catalog;
 
 	/**
 	 * Constructor.
 	 *
+	 * @param cache $cache Cache driver
 	 * @param driver_interface $db Database connection
 	 * @param string $tags_table Tag definition table
 	 * @param string $forums_map_table Forum/tag map table
 	 * @param string $topic_map_table Topic/tag map table
 	 * @param string $forums_table Forums table
-	 * @param cache|null $cache Cache driver
 	 */
-	public function __construct(driver_interface $db, string $tags_table, string $forums_map_table, string $topic_map_table, string $forums_table, cache|null $cache = null)
+	public function __construct(cache $cache, driver_interface $db, string $tags_table, string $forums_map_table, string $topic_map_table, string $forums_table)
 	{
+		$this->cache = $cache;
 		$this->db = $db;
 		$this->tags_table = $tags_table;
 		$this->forums_map_table = $forums_map_table;
 		$this->topic_map_table = $topic_map_table;
 		$this->forums_table = $forums_table;
-		$this->cache = $cache;
 	}
 
 	/**
@@ -602,7 +602,7 @@ class manager
 			return $this->catalog;
 		}
 
-		if ($this->cache && ($catalog = $this->cache->get(self::CACHE_KEY)) !== false)
+		if (($catalog = $this->cache->get(self::CACHE_KEY)) !== false)
 		{
 			return $this->catalog = $catalog;
 		}
@@ -634,10 +634,7 @@ class manager
 		$this->db->sql_freeresult($result);
 
 		$this->catalog = $catalog;
-		if ($this->cache)
-		{
-			$this->cache->put(self::CACHE_KEY, $catalog);
-		}
+		$this->cache->put(self::CACHE_KEY, $catalog);
 
 		return $catalog;
 	}
@@ -665,10 +662,7 @@ class manager
 	protected function invalidate_catalog(): void
 	{
 		$this->catalog = null;
-		if ($this->cache)
-		{
-			$this->cache->destroy(self::CACHE_KEY);
-		}
+		$this->cache->destroy(self::CACHE_KEY);
 	}
 
 	/**

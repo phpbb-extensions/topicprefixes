@@ -130,12 +130,12 @@ services:
     phpbb.topicprefixes.tags.manager:
         class: phpbb\topicprefixes\tags\manager
         arguments:
+            - '@cache.driver'
             - '@dbal.conn'
             - '%phpbb.topicprefixes.tables.topic_prefixes%'
             - '%phpbb.topicprefixes.tables.topic_prefixes_forums%'
             - '%phpbb.topicprefixes.tables.topic_prefixes_topics%'
             - '%tables.forums%'
-            - '@cache.driver'
 
     phpbb.topicprefixes.tags.assignment_manager:
         class: phpbb\topicprefixes\tags\assignment_manager

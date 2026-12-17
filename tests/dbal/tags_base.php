@@ -38,12 +38,12 @@ abstract class tags_base extends \phpbb_database_test_case
 	protected function create_tag_manager()
 	{
 		return new \phpbb\topicprefixes\tags\manager(
+			$this->cache,
 			$this->db,
 			'phpbb_topic_prefixes',
 			'phpbb_topic_prefixes_forums',
 			'phpbb_topic_prefixes_topics',
-			'phpbb_forums',
-			$this->cache
+			'phpbb_forums'
 		);
 	}
 

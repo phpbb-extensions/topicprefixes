@@ -1,7 +1,7 @@
 <?php
 /**
  *
- * Topic Prefixes extension for the phpBB Forum Software package.
+ * Topic Tags extension for the phpBB Forum Software package.
  *
  * @copyright (c) 2026 phpBB Limited <https://www.phpbb.com>
  * @license GNU General Public License, version 2 (GPL-2.0)
@@ -36,7 +36,7 @@ $lang = array_merge($lang, [
 	'CLI_TOPIC_REPLIES_RESULT' => 'Reply subjects updated: %1$d. Items not changed: %2$d.',
 	'CLI_TOPIC_REPLIES_FAILED' => 'Reply cleanup stopped. Changes already completed were kept. Review the results and run the tool again if needed.',
 	'CLI_TOPIC_MAINTENANCE_LOG_FAILED' => 'Repairs were completed, but the administrator summary log could not be saved.',
-	'CLI_TOPIC_REPAIR_DESCRIPTION' => 'Repair missing topic tags or remove old prefixes, usually after upgrading from Topic Prefixes version 1 to version 2.',
+	'CLI_TOPIC_REPAIR_DESCRIPTION' => 'Repair missing topic tags or remove old prefixes, usually after upgrading from Topic Prefixes (v1) to Topic Tags (v2).',
 	'CLI_TOPIC_REPAIR_INTERACTIVE_REQUIRED' => 'Run this command in an interactive terminal.',
 	'CLI_TOPIC_REPAIR_ACTION' => 'What do you want to repair?',
 	'CLI_TOPIC_REPAIR_ACTION_RECOVER' => 'Recover missing topic tags',

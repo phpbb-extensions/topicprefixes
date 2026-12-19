@@ -1,7 +1,7 @@
 <?php
 /**
  *
- * Topic Prefixes extension for the phpBB Forum Software package.
+ * Topic Tags extension for the phpBB Forum Software package.
  *
  * @copyright (c) 2026 phpBB Limited <https://www.phpbb.com>
  * @license GNU General Public License, version 2 (GPL-2.0)

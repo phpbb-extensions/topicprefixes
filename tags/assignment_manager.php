@@ -139,18 +139,6 @@ class assignment_manager
 	}
 
 	/**
-	 * Add tags without removing existing assignments.
-	 *
-	 * @param int   $topic_id Topic identifier
-	 * @param array $tag_ids  Tag identifiers
-	 * @return bool Whether topic and tag identifiers were valid
-	 */
-	public function add_topic_tags(int $topic_id, array $tag_ids): bool
-	{
-		return $this->set_topic_tags($topic_id, array_merge($this->get_topic_tag_ids($topic_id), $tag_ids));
-	}
-
-	/**
 	 * Add relationships already validated by a phpBB lifecycle operation.
 	 *
 	 * @param int   $topic_id Topic identifier

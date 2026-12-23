@@ -60,9 +60,6 @@ class search_listener implements EventSubscriberInterface
 	/** @var array|null Selected exact tag records */
 	protected $selected_tags;
 
-	/** @var string all or any */
-	protected $match = 'all';
-
 	/** @var bool Whether current request is tag-only */
 	protected $tag_only = false;
 
@@ -541,7 +538,7 @@ class search_listener implements EventSubscriberInterface
 	protected function get_match(): string
 	{
 		$match = (string) $this->request->variable('tag_match', 'all');
-		return $this->match = $match === 'any' ? 'any' : 'all';
+		return $match === 'any' ? 'any' : 'all';
 	}
 
 	/**

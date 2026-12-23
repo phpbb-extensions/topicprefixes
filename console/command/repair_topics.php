@@ -491,7 +491,7 @@ class repair_topics extends command
 			$forum_id = (int) array_search($selected, $choices, true);
 			$forum_label = OutputFormatter::escape($forums[$forum_id]['plain_label']);
 			$prefix_label = $this->format_prefix_label($prefix);
-			$io->section($this->language->lang('CLI_TOPIC_TITLES_SELECTION', $prefix_label, $forum_label));
+			$io->section($this->text($kind, 'SELECTION', $prefix_label, $forum_label));
 
 			$page = [];
 			$review = true;

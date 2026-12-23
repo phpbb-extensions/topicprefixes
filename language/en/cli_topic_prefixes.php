@@ -19,10 +19,10 @@ if (empty($lang) || !is_array($lang))
 }
 
 $lang = array_merge($lang, [
-	'CLI_TOPIC_REPLIES_DESCRIPTION' => 'Remove an old prefix from reply subjects.',
 	'CLI_TOPIC_REPLIES_PREFIX' => 'Enter the old prefix exactly as shown in reply subjects',
 	'CLI_TOPIC_REPLIES_POST' => 'Post ID',
 	'CLI_TOPIC_REPLIES_TITLE' => 'Current topic title',
+	'CLI_TOPIC_REPLIES_SELECTION' => 'Remove %1$s from reply subjects in %2$s',
 	'CLI_TOPIC_REPLIES_STATUS' => 'Status',
 	'CLI_TOPIC_REPLIES_STATUS_ELIGIBLE' => 'Ready',
 	'CLI_TOPIC_REPLIES_STATUS_SHADOW' => 'Skipped: this links to a moved topic',
@@ -56,7 +56,6 @@ $lang = array_merge($lang, [
 	'CLI_TOPIC_RECOVERY_APPLY' => 'Repair %d topics?',
 	'CLI_TOPIC_RECOVERY_RESULT' => 'Topics repaired: %1$d. Topics not changed because their data changed: %2$d.',
 	'CLI_TOPIC_RECOVERY_FAILED' => 'Topic recovery stopped. Changes already completed were kept. Review the results and run the tool again if needed.',
-	'CLI_TOPIC_TITLES_DESCRIPTION' => 'Remove an old prefix from topic titles.',
 	'CLI_TOPIC_TITLES_PREFIX' => 'Enter the old prefix exactly as shown in topic titles',
 	'CLI_TOPIC_TITLES_INVALID_PREFIX' => 'Enter some prefix text. It cannot be empty.',
 	'CLI_TOPIC_TITLES_FORUM' => 'Choose a forum',

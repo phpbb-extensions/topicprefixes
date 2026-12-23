@@ -160,6 +160,16 @@ class tag_manager_test extends tags_base
 		self::assertSame([], $manager->get_search_catalog([0, 'invalid']));
 	}
 
+	public function test_search_catalog_preserves_cyrillic_in_autocomplete_key(): void
+	{
+		$manager = $this->create_tag_manager();
+		$tag = $manager->add_tag('Решено', 'D4351C', true, [2]);
+		$catalog = $manager->get_search_catalog([2]);
+
+		self::assertSame('Решено', $catalog[$tag['prefix_id']]['prefix_tag']);
+		self::assertSame('решено', $catalog[$tag['prefix_id']]['search_name']);
+	}
+
 	public function test_selected_search_tags_require_one_allowed_forum(): void
 	{
 		$manager = $this->create_tag_manager();

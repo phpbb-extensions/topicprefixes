@@ -203,11 +203,11 @@ class manager
 	 * Normalize tag text for client-side autocomplete matching.
 	 *
 	 * @param string $name Decoded tag name
-	 * @return string Case-insensitive phpBB search key
+	 * @return string Lowercase autocomplete key
 	 */
 	public static function search_name_key(string $name): string
 	{
-		return utf8_clean_string(trim($name));
+		return utf8_strtolower(trim($name));
 	}
 
 	/**

@@ -58,10 +58,12 @@ class viewforum_listener_test extends \phpbb_test_case
 			'./viewforum.php?f=2&amp;st=0&amp;sk=t&amp;sd=d&amp;tags=1%2C2'
 		);
 		$sort_params = array('st' => 0, 'sk' => 't', 'sd' => 'd');
-		$renderer->expects(self::exactly(3))->method('render')->withConsecutive(
+		$renderer->expects(self::exactly(5))->method('render')->withConsecutive(
 			[$tags, 2, array(1, 2), $sort_params, true],
 			[array(1 => $tags[1]), 2, array(1, 2), $sort_params, true],
-			[array(2 => $tags[2]), 2, array(1, 2), $sort_params, true]
+			[array(2 => $tags[2]), 2, array(1, 2), $sort_params, true],
+			[[], 2, array(1, 2), $sort_params, true],
+			[[], 2, array(1, 2), $sort_params, true]
 		)->willReturn(array());
 		$renderer->expects(self::exactly(4))->method('filter_url')->withConsecutive(
 			[2, [], array('st' => 0, 'sk' => 't', 'sd' => 'd')],
@@ -107,15 +109,36 @@ class viewforum_listener_test extends \phpbb_test_case
 		$listener->add_topic_tags($row);
 		self::assertArrayHasKey('TOPIC_TAGS', $row['topic_row']);
 
+		$filter->expects(self::never())->method('get_visible_topic_map');
+		$filter->expects(self::exactly(2))->method('can_access_shadow_destination')
+			->withConsecutive([3], [4])->willReturnOnConsecutiveCalls(true, false);
 		$listener->load_topic_tags(new \phpbb\event\data(array(
-			'rowset' => array(array('topic_id' => 12, 'topic_moved_id' => 20)),
+			'rowset' => array(
+				12 => array('topic_id' => 20, 'topic_moved_id' => 20, 'forum_id' => 3),
+				13 => array('topic_id' => 13, 'topic_moved_id' => 21),
+				14 => array('topic_id' => 22, 'topic_moved_id' => 22, 'forum_id' => 4),
+			),
 		)));
 		$shadow = new \phpbb\event\data(array(
-			'row' => array('topic_id' => 12, 'topic_moved_id' => 20),
+			'row' => array('topic_id' => 20, 'topic_moved_id' => 20),
 			'topic_row' => array('TOPIC_TITLE' => 'Moved topic'),
 		));
 		$listener->add_topic_tags($shadow);
 		self::assertArrayHasKey('TOPIC_TAGS', $shadow['topic_row']);
+
+		$unresolved_shadow = new \phpbb\event\data(array(
+			'row' => array('topic_id' => 13, 'topic_moved_id' => 21),
+			'topic_row' => array(),
+		));
+		$listener->add_topic_tags($unresolved_shadow);
+		self::assertSame([], $unresolved_shadow['topic_row']['TOPIC_TAGS']);
+
+		$blocked_shadow = new \phpbb\event\data(array(
+			'row' => array('topic_id' => 22, 'topic_moved_id' => 22, 'forum_id' => 4),
+			'topic_row' => array(),
+		));
+		$listener->add_topic_tags($blocked_shadow);
+		self::assertSame([], $blocked_shadow['topic_row']['TOPIC_TAGS']);
 
 		$page = new \phpbb\event\data(array('base_url' => './viewforum.php?f=2', 'on_page' => 2, 'start_name' => 'start', 'per_page' => 25, 'generate_page_link_override' => false));
 		$listener->preserve_pagination_filter($page);
@@ -152,6 +175,8 @@ class viewforum_listener_test extends \phpbb_test_case
 		$filter->expects(self::never())->method('get_visible_tag_ids_for_forum');
 		$filter->expects(self::never())->method('count_topics');
 		$filter->expects(self::once())->method('condition')->with('t', array(1))->willReturn('FILTER_CONDITION');
+		$filter->expects(self::never())->method('get_visible_topic_map');
+		$filter->expects(self::once())->method('can_access_shadow_destination')->with(3)->willReturn(true);
 		$assignments->expects(self::once())->method('get_tags_for_topics')->with(array(10))->willReturn(array(10 => $tags));
 		$renderer->method('filter_url')->willReturn('./viewforum.php?f=1');
 		$renderer->method('url_with_tags')->willReturn('./viewforum.php?f=1&amp;tags=1');
@@ -175,11 +200,12 @@ class viewforum_listener_test extends \phpbb_test_case
 		self::assertSame('t.forum_id IN (2, 3) AND FILTER_CONDITION', $ids['sql_ary']['WHERE']);
 		self::assertSame(20, $config['topics_count']);
 
+		$destination = ['topic_id' => 10, 'topic_moved_id' => 10, 'forum_id' => 3, 'topic_visibility' => ITEM_UNAPPROVED];
 		$listener->load_topic_tags(new \phpbb\event\data(array(
-			'rowset' => array(array('topic_id' => 10)),
+			'rowset' => array(11 => $destination),
 		)));
 		$row = new \phpbb\event\data(array(
-			'row' => array('topic_id' => 10),
+			'row' => $destination,
 			'topic_row' => array('TOPIC_TITLE' => 'Active topic'),
 		));
 		$listener->add_topic_tags($row);

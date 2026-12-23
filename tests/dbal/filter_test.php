@@ -49,7 +49,7 @@ class filter_test extends tags_base
 				new \phpbb_mock_event_dispatcher(), $this->db, $user, '', '',
 				'phpbb_forums', 'phpbb_posts', 'phpbb_topics', 'phpbb_users',
 			])
-			->onlyMethods(['get_visibility_sql', 'get_forums_visibility_sql', 'get_global_visibility_sql'])
+			->setMethods(['get_visibility_sql', 'get_forums_visibility_sql', 'get_global_visibility_sql'])
 			->getMock();
 		$visibility->method('get_visibility_sql')->willReturnCallback(static function ($mode, $forum_id, $alias) use ($see_hidden) {
 			return $see_hidden ? '1=1' : $alias . 'topic_visibility = ' . ITEM_APPROVED;

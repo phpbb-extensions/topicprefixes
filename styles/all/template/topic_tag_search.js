@@ -19,6 +19,11 @@
 	}).map(Number),
 		active = -1,
 		visible = [];
+	const searchNames = catalog.map((tag) => searchKey(tag[1]));
+
+	function searchKey(text) {
+		return text.normalize('NFKC').trim().toLowerCase();
+	}
 
 	function findTag(id) {
 		return catalog.find((tag) => tag[0] === id) || null;
@@ -33,7 +38,7 @@
 			chip.type = 'button';
 			chip.className = 'topic-tag topic-tag-selected topic-tag-search-chip';
 			chip.style.backgroundColor = '#' + tag[2];
-			chip.style.color = tag[4];
+			chip.style.color = tag[3];
 			chip.textContent = tag[1] + ' \u00d7';
 			chip.setAttribute('aria-label', removeLabel + ' ' + tag[1]);
 			chip.addEventListener('click', () => {
@@ -77,14 +82,14 @@
 	}
 
 	function render() {
-		const query = input.value.trim().toLocaleLowerCase(),
+		const query = searchKey(input.value),
 			prefix = [],
 			contains = [];
-		catalog.forEach((tag) => {
+		catalog.forEach((tag, index) => {
 			if (selected.includes(tag[0])) {
 				return;
 			}
-			const position = tag[3].indexOf(query);
+			const position = searchNames[index].indexOf(query);
 			if (position === 0) {
 				prefix.push(tag);
 			} else if (position > 0) {
@@ -102,7 +107,7 @@
 			option.setAttribute('aria-selected', 'false');
 			badge.className = 'topic-tag';
 			badge.style.backgroundColor = '#' + tag[2];
-			badge.style.color = tag[4];
+			badge.style.color = tag[3];
 			badge.textContent = tag[1];
 			option.appendChild(badge);
 			option.addEventListener('mousedown', (event) => {

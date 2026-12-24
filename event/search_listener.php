@@ -263,7 +263,6 @@ class search_listener implements EventSubscriberInterface
 				(int) $tag['prefix_id'],
 				$tag['prefix_tag'],
 				strtoupper($tag['prefix_color']),
-				$tag['search_name'],
 				$this->renderer->contrast_color($tag['prefix_color']),
 			];
 		}

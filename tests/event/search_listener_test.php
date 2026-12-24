@@ -445,13 +445,13 @@ class search_listener_test extends \phpbb_test_case
 			return array_fill_keys($ids, [$permission => true]);
 		});
 		$tags = $this->search_tags([1]);
+		$tags[1]['prefix_tag'] = 'Ｆｏｏ Решено';
 		$manager->expects(self::once())->method('get_search_catalog')->with([2])->willReturn($tags);
 		$renderer->method('contrast_color')->willReturn('#FFFFFF');
 		$template->expects(self::once())->method('assign_vars')->with(self::callback(static function ($vars) {
 			$catalog = json_decode($vars['TOPIC_TAG_SEARCH_CATALOG'], true);
 			return $vars['S_TOPIC_TAG_SEARCH'] === true
-				&& $catalog[0][0] === 1
-				&& $catalog[0][4] === '#FFFFFF';
+				&& $catalog === [[1, 'Ｆｏｏ Решено', 'D4351C', '#FFFFFF']];
 		}));
 
 		$listener->configure_search_form(new \phpbb\event\data(['rowset' => []]));
@@ -580,7 +580,6 @@ class search_listener_test extends \phpbb_test_case
 				'prefix_color' => 'D4351C',
 				'prefix_enabled' => 1,
 				'prefix_order' => $id,
-				'search_name' => 'tag ' . $id,
 			];
 		}
 		return $tags;

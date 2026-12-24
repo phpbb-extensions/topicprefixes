@@ -200,17 +200,6 @@ class manager
 	}
 
 	/**
-	 * Normalize tag text for client-side autocomplete matching.
-	 *
-	 * @param string $name Decoded tag name
-	 * @return string Lowercase autocomplete key
-	 */
-	public static function search_name_key(string $name): string
-	{
-		return utf8_strtolower(trim($name));
-	}
-
-	/**
 	 * Get tags available in one forum.
 	 *
 	 * @param int  $forum_id    Forum identifier
@@ -650,7 +639,6 @@ class manager
 	{
 		$tag['prefix_id'] = $tag_id;
 		$tag['prefix_order'] = (int) $tag['prefix_order'];
-		$tag['search_name'] = self::search_name_key($tag['prefix_tag']);
 		return $tag;
 	}
 

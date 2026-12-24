@@ -138,7 +138,6 @@ class tag_manager_test extends tags_base
 		self::assertArrayNotHasKey(6, $catalog);
 		self::assertSame(1, (int) $catalog[1]['prefix_id']);
 		self::assertSame(5, (int) $catalog[5]['prefix_id']);
-		self::assertSame('bug', $catalog[5]['search_name']);
 		self::assertSame('D4351C', $catalog[1]['prefix_color']);
 		self::assertSame('1D70B8', $catalog[5]['prefix_color']);
 		self::assertArrayNotHasKey(3, $catalog);
@@ -160,14 +159,13 @@ class tag_manager_test extends tags_base
 		self::assertSame([], $manager->get_search_catalog([0, 'invalid']));
 	}
 
-	public function test_search_catalog_preserves_cyrillic_in_autocomplete_key(): void
+	public function test_search_catalog_preserves_unicode_tag_labels(): void
 	{
 		$manager = $this->create_tag_manager();
-		$tag = $manager->add_tag('Решено', 'D4351C', true, [2]);
+		$tag = $manager->add_tag('Ｆｏｏ Решено', 'D4351C', true, [2]);
 		$catalog = $manager->get_search_catalog([2]);
 
-		self::assertSame('Решено', $catalog[$tag['prefix_id']]['prefix_tag']);
-		self::assertSame('решено', $catalog[$tag['prefix_id']]['search_name']);
+		self::assertSame('Ｆｏｏ Решено', $catalog[$tag['prefix_id']]['prefix_tag']);
 	}
 
 	public function test_selected_search_tags_require_one_allowed_forum(): void

@@ -229,7 +229,7 @@ class filter_test extends tags_base
 		self::assertSame(0, $unlocked->count_topics(2, [4]));
 	}
 
-	public function test_private_global_announcement_tag_is_not_retained(): void
+	public function test_global_announcement_tag_filter_requires_forum_read_permission(): void
 	{
 		$this->db->sql_query('UPDATE phpbb_topics
 			SET forum_id = 3, topic_type = ' . POST_GLOBAL . '
@@ -242,6 +242,7 @@ class filter_test extends tags_base
 		self::assertSame([], $this->create_filter([2], [2], false)->get_visible_tag_ids_for_forum(2, [4]));
 		self::assertSame([], $this->create_filter([], [], false)->get_visible_tag_ids_for_forum(2, [4]));
 		self::assertSame([4], $this->create_filter([2, 3], [2, 3], false)->get_visible_tag_ids_for_forum(2, [4]));
+		self::assertSame([4], $this->create_filter([2, 3], [2, 3], false, [3])->get_visible_tag_ids_for_forum(2, [4]));
 	}
 
 	public function test_hidden_local_topic_tag_requires_visibility(): void

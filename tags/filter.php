@@ -45,11 +45,8 @@ class filter
 	/** @var string Users table */
 	protected $users_table;
 
-	/** @var array|null Unlocked forums current user may read */
-	protected $readable_forum_ids;
-
-	/** @var array|null Forums current user may read and list topics in */
-	protected $readable_listable_forum_ids;
+	/** @var array|null Unlocked forums current user may read and list topics in */
+	protected $shadow_destination_forum_ids;
 
 	/**
 	 * Constructor.
@@ -93,7 +90,7 @@ class filter
 			return [];
 		}
 
-		$readable_forums = $this->get_readable_forum_ids();
+		$readable_forums = array_keys($this->auth->acl_getf('f_read', true));
 		$local_visibility = $this->visibility->get_visibility_sql('topic', $forum_id, 't.');
 
 		$global_condition = '1=0';
@@ -147,7 +144,7 @@ class filter
 	 */
 	public function can_access_shadow_destination(int $forum_id): bool
 	{
-		return in_array($forum_id, $this->get_readable_listable_forum_ids(), true);
+		return in_array($forum_id, $this->get_shadow_destination_forum_ids(), true);
 	}
 
 	/**
@@ -168,7 +165,7 @@ class filter
 			return [];
 		}
 
-		$forums = $this->get_readable_listable_forum_ids();
+		$forums = $this->get_shadow_destination_forum_ids();
 		$sql = 'SELECT t.topic_id AS displayed_topic_id, t.topic_moved_id AS displayed_moved_id, d.*
 			FROM ' . $this->topics_table . ' t
 			LEFT JOIN ' . $this->topics_table . ' d
@@ -198,31 +195,13 @@ class filter
 	}
 
 	/**
-	 * Get unlocked forums current user may read.
-	 *
-	 * @return array Forum identifiers
-	 */
-	protected function get_readable_forum_ids(): array
-	{
-		if ($this->readable_forum_ids === null)
-		{
-			$this->readable_forum_ids = array_diff(
-				array_keys($this->auth->acl_getf('f_read', true)),
-				$this->user->get_passworded_forums()
-			);
-		}
-
-		return $this->readable_forum_ids;
-	}
-
-	/**
 	 * Build access and visibility checks for a shadow destination aliased as d.
 	 *
 	 * @return string SQL condition
 	 */
 	protected function shadow_destination_condition(): string
 	{
-		$forums = $this->get_readable_listable_forum_ids();
+		$forums = $this->get_shadow_destination_forum_ids();
 		if (!$forums)
 		{
 			return '1=0';
@@ -241,22 +220,23 @@ class filter
 	}
 
 	/**
-	 * Get forums current user may read and list topics in.
+	 * Get unlocked forums current user may read and list topics in.
 	 *
 	 * @return array Forum identifiers
 	 */
-	protected function get_readable_listable_forum_ids(): array
+	protected function get_shadow_destination_forum_ids(): array
 	{
-		if ($this->readable_listable_forum_ids === null)
+		if ($this->shadow_destination_forum_ids === null)
 		{
+			$readable_forums = array_keys($this->auth->acl_getf('f_read', true));
 			$listable_forums = array_keys($this->auth->acl_getf('f_list_topics', true));
-			$this->readable_listable_forum_ids = array_values(array_intersect(
-				$this->get_readable_forum_ids(),
-				$listable_forums
+			$this->shadow_destination_forum_ids = array_values(array_diff(
+				array_intersect($readable_forums, $listable_forums),
+				$this->user->get_passworded_forums()
 			));
 		}
 
-		return $this->readable_listable_forum_ids;
+		return $this->shadow_destination_forum_ids;
 	}
 
 	/**

@@ -84,16 +84,14 @@ class assignment_manager_test extends tags_base
 	}
 
 	/**
-	 * Test copying and merging assignments between topics.
+	 * Test copying assignments between topics.
 	 */
-	public function test_copy_and_add_topic_tags(): void
+	public function test_copy_topic_tags(): void
 	{
 		$manager = $this->create_assignment_manager();
 
 		self::assertTrue($manager->copy_topic_tags(10, 13));
 		self::assertSame([1, 2], $manager->get_topic_tag_ids(13));
-		self::assertTrue($manager->add_topic_tags(11, [2]));
-		self::assertSame([1, 2], $manager->get_topic_tag_ids(11));
 		self::assertFalse($manager->copy_topic_tags(999, 13));
 	}
 

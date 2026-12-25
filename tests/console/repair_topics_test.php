@@ -322,6 +322,7 @@ class repair_topics_test extends \phpbb_test_case
 		$this->replies->expects(self::never())->method('apply_batch');
 		$tester->setInputs(['1', '[OLD]', '2', 'yes', 'yes', 'yes', '3']);
 		self::assertSame(0, $tester->execute([], ['interactive' => true]));
+		self::assertStringContainsString('Remove "[OLD]" from titles in Forum (#2)', $tester->getDisplay());
 	}
 
 	public function test_manual_prefix_displays_unicode_emoji_and_slashes(): void
@@ -471,6 +472,7 @@ class repair_topics_test extends \phpbb_test_case
 		$this->titles->expects(self::never())->method('apply_batch');
 		$tester->setInputs(['2', '[OLD]', '2', 'yes', 'yes', 'yes', '3']);
 		self::assertSame(0, $tester->execute([], ['interactive' => true]));
+		self::assertStringContainsString('Remove "[OLD]" from reply subjects in Forum (#2)', $tester->getDisplay());
 	}
 
 	public function test_uncertain_recovery_is_not_applied(): void

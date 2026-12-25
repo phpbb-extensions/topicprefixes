@@ -14,8 +14,7 @@
 - Added automatic splitting of complete adjacent bracket sequences and consolidation of duplicate legacy definitions with matching names and enabled states, while preserving malformed formats and same-name definitions with conflicting states.
 - Required legacy upgrades to run with the board disabled and directed administrators to back up the database first.
 - Added an interactive CLI for splitting tags into multiple separate tags or merging one tag into another.
-- Raised minimum requirements to phpBB 3.3.19 and PHP 7.2.
-- Note: implementations for showing tags on UCP main page, bookmarks, and subscriptions will take effect after phpBB adds new proposed events (targeted for 3.3.19).
+- Raised minimum requirements to phpBB 3.3.20 and PHP 7.2.
 
 ### 1.0.2 - 2025-12-17
 

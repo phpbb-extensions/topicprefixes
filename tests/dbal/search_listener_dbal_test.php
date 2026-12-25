@@ -127,10 +127,13 @@ class search_listener_dbal_test extends tags_base
 		$auth->method('acl_getf')->willReturn([2 => ['allowed' => true]]);
 		$user = $this->getMockBuilder('\phpbb\user')->disableOriginalConstructor()->getMock();
 		$user->method('get_passworded_forums')->willReturn([]);
+		$config = new \phpbb\config\config(['topicprefixes_search_enabled' => 1]);
 		$filter = new \phpbb\topicprefixes\tags\filter(
 			$this->db,
 			$visibility,
 			$auth,
+			$user,
+			$config,
 			'phpbb_topic_prefixes_topics',
 			'phpbb_topics',
 			'phpbb_users'
@@ -146,7 +149,7 @@ class search_listener_dbal_test extends tags_base
 			$this->getMockBuilder('\phpbb\language\language')->disableOriginalConstructor()->getMock(),
 			$auth,
 			$user,
-			new \phpbb\config\config(['topicprefixes_search_enabled' => 1])
+			$config
 		);
 	}
 

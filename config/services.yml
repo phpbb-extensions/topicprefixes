@@ -158,6 +158,8 @@ services:
             - '@dbal.conn'
             - '@content.visibility'
             - '@auth'
+            - '@user'
+            - '@config'
             - '%phpbb.topicprefixes.tables.topic_prefixes_topics%'
             - '%tables.topics%'
             - '%tables.users%'

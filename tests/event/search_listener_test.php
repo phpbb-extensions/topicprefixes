@@ -222,7 +222,7 @@ class search_listener_test extends \phpbb_test_case
 		$tag = ['prefix_id' => 1, 'prefix_tag' => 'Bug', 'prefix_color' => '1D70B8'];
 		$tags = $this->search_tags([1]);
 		$request->method('variable')->willReturn('1');
-		$manager->method('resolve_search_tags_for_forums')->willReturn($tags);
+		$manager->expects(self::once())->method('resolve_search_tags_for_forums')->with([1], [2])->willReturn($tags);
 		$filter->method('topic_id_tags_condition')->willReturn('TAG_CONDITION');
 		$renderer->method('url_with_tags')->willReturn('./search.php?sr=topics&amp;tags=1');
 		$renderer->expects(self::exactly(2))->method('render_for_url')->withConsecutive(
@@ -257,6 +257,7 @@ class search_listener_test extends \phpbb_test_case
 		$listener->add_search_tags($row);
 		self::assertSame('Bug', $row['tpl_ary']['TOPIC_TAGS'][0]['TAG_NAME']);
 		self::assertSame('1D70B8', $row['tpl_ary']['TOPIC_TAGS'][0]['TAG_COLOR']);
+		self::assertSame('./search.php?sr=topics', $row['tpl_ary']['TOPIC_TAGS'][0]['U_FILTER']);
 	}
 
 	public function test_search_without_supported_backend_loads_tags_without_filter_links(): void
@@ -264,6 +265,7 @@ class search_listener_test extends \phpbb_test_case
 		list($listener, $manager, $assignments, $filter, $renderer, $request, $template, $language) = $this->listener();
 		$tag = ['prefix_id' => 1, 'prefix_tag' => 'Bug', 'prefix_color' => 'D4351C'];
 		$assignments->method('get_tags_for_topics')->willReturn([42 => [1 => $tag]]);
+		$manager->expects(self::never())->method('resolve_search_tags_for_forums');
 		$renderer->expects(self::once())->method('render')->with([1 => $tag])->willReturn([['TAG_ID' => 1, 'U_FILTER' => '']]);
 		$renderer->expects(self::never())->method('render_for_url');
 		$language->expects(self::once())->method('add_lang');
@@ -278,14 +280,32 @@ class search_listener_test extends \phpbb_test_case
 		self::assertSame('', $row['tpl_ary']['TOPIC_TAGS'][0]['U_FILTER']);
 	}
 
-	public function test_filterable_search_without_selection_keeps_panel_inactive(): void
+	/**
+	 * @dataProvider result_badge_forum_access_data
+	 */
+	public function test_unselected_search_badges_only_link_tags_the_viewer_can_filter_by(string $search_id, array $requested_forums, array $excluded_forums, bool $check_passwords): void
 	{
-		list($listener, $manager, $assignments, $filter, $renderer, $request, $template) = $this->listener();
-		$request->method('variable')->willReturn('');
-		$manager->method('resolve_search_tags_for_forums')->willReturn($this->search_tags([1]));
+		list($listener, $manager, $assignments, $filter, $renderer, $request, $template, , , , $user) = $this->listener([2, 3, 4], [3]);
+		$tags = $this->search_tags([1, 2, 3]);
+		$tags[3]['prefix_enabled'] = 0;
+		$request->method('variable')->willReturnCallback(static function ($name, $default) use ($requested_forums) {
+			return $name === 'fid' ? $requested_forums : $default;
+		});
+		$user->expects($check_passwords ? self::once() : self::never())->method('get_passworded_forums');
+		$manager->expects(self::once())->method('resolve_search_tags_for_forums')
+			->with([1, 2, 3], [2, 4])->willReturn(array_intersect_key($tags, [1 => true, 3 => true]));
 		$renderer->method('url_with_tags')->willReturn('./search.php?sr=topics');
-		$renderer->expects(self::once())->method('render_for_url')->with([], './search.php?sr=topics', [])->willReturn([]);
-		$assignments->method('get_tags_for_topics')->willReturn([42 => [1 => ['prefix_id' => 1]]]);
+		$renderer->expects(self::exactly(3))->method('render_for_url')->withConsecutive(
+			[[], './search.php?sr=topics', []],
+			[$tags, './search.php?sr=topics', []],
+			[[2 => $tags[2]], './search.php?sr=topics', []]
+		)->willReturnOnConsecutiveCalls([], [
+			['TAG_ID' => 1, 'TAG_NAME' => 'Tag 1', 'U_FILTER' => './search.php?sr=topics&amp;tags=1'],
+			['TAG_ID' => 2, 'TAG_NAME' => 'Tag 2', 'U_FILTER' => './search.php?sr=topics&amp;tags=2'],
+			['TAG_ID' => 3, 'TAG_NAME' => 'Tag 3', 'U_FILTER' => './search.php?sr=topics&amp;tags=3'],
+		], [['TAG_ID' => 2, 'TAG_NAME' => 'Tag 2', 'U_FILTER' => './search.php?sr=topics&amp;tags=2']]);
+		$assignments->expects(self::once())->method('get_tags_for_topics')
+			->with([42, 43])->willReturn([42 => $tags, 43 => [2 => $tags[2]]]);
 		$template->expects(self::once())->method('assign_vars')->with(self::callback(static function ($vars) {
 			return $vars['S_SEARCH_TOPIC_TAG_FILTERED'] === false;
 		}));
@@ -295,10 +315,32 @@ class search_listener_test extends \phpbb_test_case
 		]));
 		$listener->preserve_filter_url(new \phpbb\event\data([
 			'u_search' => './search.php?sr=topics', 'show_results' => 'topics',
+			'search_id' => $search_id, 'ex_fid_ary' => $excluded_forums,
 		]));
 		$listener->load_search_tags(new \phpbb\event\data([
-			'rowset' => [['topic_id' => 42]], 'show_results' => 'topics',
+			'rowset' => [['topic_id' => 42], ['topic_id' => 43]], 'show_results' => 'topics',
 		]));
+
+		$mixed = new \phpbb\event\data(['row' => ['topic_id' => 42], 'tpl_ary' => []]);
+		$listener->add_search_tags($mixed);
+		self::assertSame([
+			['TAG_ID' => 1, 'TAG_NAME' => 'Tag 1', 'U_FILTER' => './search.php?sr=topics&amp;tags=1'],
+			['TAG_ID' => 2, 'TAG_NAME' => 'Tag 2', 'U_FILTER' => ''],
+			['TAG_ID' => 3, 'TAG_NAME' => 'Tag 3', 'U_FILTER' => './search.php?sr=topics&amp;tags=3'],
+		], $mixed['tpl_ary']['TOPIC_TAGS']);
+
+		$retained = new \phpbb\event\data(['row' => ['topic_id' => 43], 'tpl_ary' => []]);
+		$listener->add_search_tags($retained);
+		self::assertSame([['TAG_ID' => 2, 'TAG_NAME' => 'Tag 2', 'U_FILTER' => '']], $retained['tpl_ary']['TOPIC_TAGS']);
+	}
+
+	public function result_badge_forum_access_data(): array
+	{
+		return [
+			'unscoped search reuses the locked forum exclusion' => ['', [], [3], false],
+			'forum scope may exclude an unlocked forum' => ['', [2], [3, 4], true],
+			'active topics may exclude an unlocked forum' => ['active_topics', [], [3, 4], true],
+		];
 	}
 
 	public function test_filtered_empty_search_keeps_clear_action(): void
@@ -403,13 +445,13 @@ class search_listener_test extends \phpbb_test_case
 			return array_fill_keys($ids, [$permission => true]);
 		});
 		$tags = $this->search_tags([1]);
+		$tags[1]['prefix_tag'] = 'Ｆｏｏ Решено';
 		$manager->expects(self::once())->method('get_search_catalog')->with([2])->willReturn($tags);
 		$renderer->method('contrast_color')->willReturn('#FFFFFF');
 		$template->expects(self::once())->method('assign_vars')->with(self::callback(static function ($vars) {
 			$catalog = json_decode($vars['TOPIC_TAG_SEARCH_CATALOG'], true);
 			return $vars['S_TOPIC_TAG_SEARCH'] === true
-				&& $catalog[0][0] === 1
-				&& $catalog[0][4] === '#FFFFFF';
+				&& $catalog === [[1, 'Ｆｏｏ Решено', 'D4351C', '#FFFFFF']];
 		}));
 
 		$listener->configure_search_form(new \phpbb\event\data(['rowset' => []]));
@@ -538,7 +580,6 @@ class search_listener_test extends \phpbb_test_case
 				'prefix_color' => 'D4351C',
 				'prefix_enabled' => 1,
 				'prefix_order' => $id,
-				'search_name' => 'tag ' . $id,
 			];
 		}
 		return $tags;

@@ -41,7 +41,6 @@ $lang = array_merge($lang, [
 		2 => '%d tags',
 	],
 	'TOPIC_TAG_RESULT_COUNT_JS' => '%d tag(s)',
-	'TOPIC_TAG' => 'Tag',
 	'TOPIC_TAG_TEXT' => 'Tag text',
 	'TOPIC_TAG_COLOR' => 'Badge color',
 	'TOPIC_TAG_COLOR_EXPLAIN' => 'Choose the badge background color. Badge text color is selected automatically for contrast.',

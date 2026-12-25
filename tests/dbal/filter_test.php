@@ -10,6 +10,10 @@
 
 namespace phpbb\topicprefixes\tests\dbal;
 
+use phpbb\config\config;
+use phpbb\content_visibility;
+use phpbb\user;
+
 require_once __DIR__ . '/tags_base.php';
 
 class filter_test extends tags_base
@@ -20,11 +24,33 @@ class filter_test extends tags_base
 	 * @param array $readable_forums Forums with f_read
 	 * @param array $listable_forums Forums with f_list_topics
 	 * @param bool  $see_hidden       Whether hidden topics are visible
+	 * @param array $locked_forums    Password forums locked in the current session
+	 * @param int   $user_id          Current viewer identifier
+	 * @param bool  $display_unapproved_posts Whether authors may see their unapproved topics
 	 * @return \phpbb\topicprefixes\tags\filter
 	 */
-	protected function create_filter(array $readable_forums = [2, 3], array $listable_forums = [2, 3], bool $see_hidden = true)
+	protected function create_filter(array $readable_forums = [2, 3], array $listable_forums = [2, 3], bool $see_hidden = true, array $locked_forums = [], int $user_id = ANONYMOUS, bool $display_unapproved_posts = false)
 	{
-		$visibility = $this->getMockBuilder('\phpbb\content_visibility')->disableOriginalConstructor()->getMock();
+		$auth = $this->createMock(\phpbb\auth\auth::class);
+		$auth->method('acl_get')->with('m_approve')->willReturn($see_hidden);
+		$auth->method('acl_getf')->willReturnCallback(static function ($permission) use ($readable_forums, $listable_forums) {
+			$forums = $permission === 'f_read' ? $readable_forums : $listable_forums;
+			return array_fill_keys($forums, [$permission => true]);
+		});
+
+		$user = $this->createMock(user::class);
+		$user->data = ['user_id' => $user_id];
+		$user->method('get_passworded_forums')->willReturn($locked_forums);
+		$config = new config(['display_unapproved_posts' => $display_unapproved_posts]);
+
+		$visibility = $this->getMockBuilder(content_visibility::class)
+			->setConstructorArgs([
+				$auth, $config,
+				new \phpbb_mock_event_dispatcher(), $this->db, $user, '', '',
+				'phpbb_forums', 'phpbb_posts', 'phpbb_topics', 'phpbb_users',
+			])
+			->setMethods(['get_visibility_sql', 'get_forums_visibility_sql', 'get_global_visibility_sql'])
+			->getMock();
 		$visibility->method('get_visibility_sql')->willReturnCallback(static function ($mode, $forum_id, $alias) use ($see_hidden) {
 			return $see_hidden ? '1=1' : $alias . 'topic_visibility = ' . ITEM_APPROVED;
 		});
@@ -43,13 +69,7 @@ class filter_test extends tags_base
 			}
 			return $conditions ? implode(' AND ', $conditions) : '1=1';
 		});
-		$auth = $this->getMockBuilder('\phpbb\auth\auth')->disableOriginalConstructor()->getMock();
-		$auth->method('acl_getf')->willReturnCallback(static function ($permission) use ($readable_forums, $listable_forums) {
-			$forums = $permission === 'f_read' ? $readable_forums : $listable_forums;
-			return array_fill_keys($forums, [$permission => true]);
-		});
-
-		return new \phpbb\topicprefixes\tags\filter($this->db, $visibility, $auth, 'phpbb_topic_prefixes_topics', 'phpbb_topics', 'phpbb_users');
+		return new \phpbb\topicprefixes\tags\filter($this->db, $visibility, $auth, $user, $config, 'phpbb_topic_prefixes_topics', 'phpbb_topics', 'phpbb_users');
 	}
 
 	/**
@@ -183,7 +203,33 @@ class filter_test extends tags_base
 		self::assertSame(3, $this->create_filter()->count_topics(2, [1]));
 	}
 
-	public function test_private_global_announcement_tag_is_not_retained(): void
+	public function test_shadow_tag_filters_require_an_unlocked_visible_destination(): void
+	{
+		$this->db->sql_query('UPDATE phpbb_topics SET forum_id = 3 WHERE topic_id = 10');
+		$this->db->sql_query('UPDATE phpbb_topics SET topic_moved_id = 10 WHERE topic_id = 13');
+		$this->db->sql_query('INSERT INTO phpbb_topic_prefixes_topics (topic_id, prefix_id) VALUES (10, 4)');
+
+		$locked = $this->create_filter([2, 3], [2, 3], false, [3]);
+		$unlocked = $this->create_filter([2, 3], [2, 3], false);
+
+		self::assertSame([], $locked->get_visible_tag_ids_for_forum(2, [4]));
+		self::assertSame([], $locked->get_visible_topic_map([13]));
+		self::assertSame([], $this->query_ids_with_condition($locked->condition('t', [4])));
+		self::assertSame(0, $locked->count_topics(2, [4]));
+
+		self::assertSame([4], $unlocked->get_visible_tag_ids_for_forum(2, [4]));
+		self::assertSame([13 => 10], $unlocked->get_visible_topic_map([13]));
+		self::assertSame([13], $this->query_ids_with_condition($unlocked->condition('t', [4])));
+		self::assertSame(1, $unlocked->count_topics(2, [4]));
+
+		$this->db->sql_query('UPDATE phpbb_topics SET topic_visibility = ' . ITEM_DELETED . ' WHERE topic_id = 10');
+		self::assertSame([], $unlocked->get_visible_tag_ids_for_forum(2, [4]));
+		self::assertSame([], $unlocked->get_visible_topic_map([13]));
+		self::assertSame([], $this->query_ids_with_condition($unlocked->condition('t', [4])));
+		self::assertSame(0, $unlocked->count_topics(2, [4]));
+	}
+
+	public function test_global_announcement_tag_filter_requires_forum_read_permission(): void
 	{
 		$this->db->sql_query('UPDATE phpbb_topics
 			SET forum_id = 3, topic_type = ' . POST_GLOBAL . '
@@ -196,6 +242,7 @@ class filter_test extends tags_base
 		self::assertSame([], $this->create_filter([2], [2], false)->get_visible_tag_ids_for_forum(2, [4]));
 		self::assertSame([], $this->create_filter([], [], false)->get_visible_tag_ids_for_forum(2, [4]));
 		self::assertSame([4], $this->create_filter([2, 3], [2, 3], false)->get_visible_tag_ids_for_forum(2, [4]));
+		self::assertSame([4], $this->create_filter([2, 3], [2, 3], false, [3])->get_visible_tag_ids_for_forum(2, [4]));
 	}
 
 	public function test_hidden_local_topic_tag_requires_visibility(): void
@@ -252,6 +299,46 @@ class filter_test extends tags_base
 		$this->db->sql_query('UPDATE phpbb_topics SET topic_moved_id = 999 WHERE topic_id = 13');
 		self::assertSame([], $this->create_filter([2, 3], [2, 3], true)->get_visible_topic_map([13]));
 		self::assertSame([], $this->create_filter()->get_visible_topic_map([0, 'invalid']));
+	}
+
+	public function test_resolved_shadow_destination_requires_read_list_and_password_access(): void
+	{
+		self::assertTrue($this->create_filter([2, 3], [2, 3])->can_access_shadow_destination(3));
+		self::assertFalse($this->create_filter([2], [2, 3])->can_access_shadow_destination(3));
+		self::assertFalse($this->create_filter([2, 3], [2])->can_access_shadow_destination(3));
+		self::assertFalse($this->create_filter([2, 3], [2, 3], false, [3])->can_access_shadow_destination(3));
+	}
+
+	/**
+	 * @dataProvider author_shadow_visibility_data
+	 */
+	public function test_author_shadow_visibility_matches_badges_and_filters(int $visibility, int $poster_id, int $viewer_id, bool $display_unapproved_posts, array $readable_forums, array $locked_forums, bool $visible): void
+	{
+		$this->db->sql_query('UPDATE phpbb_topics SET forum_id = 3, topic_poster = ' . $poster_id . ',
+			topic_visibility = ' . $visibility . ' WHERE topic_id = 12');
+		$this->db->sql_query('UPDATE phpbb_topics SET topic_moved_id = 12 WHERE topic_id = 13');
+		$this->db->sql_query('INSERT INTO phpbb_topic_prefixes_topics (topic_id, prefix_id) VALUES (12, 4)');
+
+		$filter = $this->create_filter($readable_forums, [2, 3], false, $locked_forums, $viewer_id, $display_unapproved_posts);
+
+		self::assertSame($visible ? [13 => 12] : [], $filter->get_visible_topic_map([13]));
+		self::assertSame($visible ? [4] : [], $filter->get_visible_tag_ids_for_forum(2, [4]));
+		self::assertSame($visible ? [13] : [], $this->query_ids_with_condition($filter->condition('t', [4])));
+		self::assertSame($visible ? 1 : 0, $filter->count_topics(2, [4]));
+	}
+
+	public function author_shadow_visibility_data(): array
+	{
+		return [
+			'author of unapproved topic' => [ITEM_UNAPPROVED, 2, 2, true, [2, 3], [], true],
+			'author of topic pending reapproval' => [ITEM_REAPPROVE, 2, 2, true, [2, 3], [], true],
+			'author of soft-deleted topic' => [ITEM_DELETED, 2, 2, true, [2, 3], [], false],
+			'other viewer' => [ITEM_UNAPPROVED, 2, 3, true, [2, 3], [], false],
+			'guest on a guest-authored topic' => [ITEM_UNAPPROVED, ANONYMOUS, ANONYMOUS, true, [2, 3], [], false],
+			'author visibility disabled' => [ITEM_UNAPPROVED, 2, 2, false, [2, 3], [], false],
+			'author without read access' => [ITEM_UNAPPROVED, 2, 2, true, [2], [], false],
+			'author without forum password' => [ITEM_UNAPPROVED, 2, 2, true, [2, 3], [3], false],
+		];
 	}
 
 	/**

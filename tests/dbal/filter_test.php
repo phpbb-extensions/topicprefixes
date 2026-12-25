@@ -49,7 +49,7 @@ class filter_test extends tags_base
 				new \phpbb_mock_event_dispatcher(), $this->db, $user, '', '',
 				'phpbb_forums', 'phpbb_posts', 'phpbb_topics', 'phpbb_users',
 			])
-			->setMethods(['get_visibility_sql', 'get_forums_visibility_sql', 'get_global_visibility_sql'])
+			->onlyMethods(['get_visibility_sql', 'get_forums_visibility_sql', 'get_global_visibility_sql'])
 			->getMock();
 		$visibility->method('get_visibility_sql')->willReturnCallback(static function ($mode, $forum_id, $alias) use ($see_hidden) {
 			return $see_hidden ? '1=1' : $alias . 'topic_visibility = ' . ITEM_APPROVED;
@@ -327,7 +327,7 @@ class filter_test extends tags_base
 		self::assertSame($visible ? 1 : 0, $filter->count_topics(2, [4]));
 	}
 
-	public function author_shadow_visibility_data(): array
+	public static function author_shadow_visibility_data(): array
 	{
 		return [
 			'author of unapproved topic' => [ITEM_UNAPPROVED, 2, 2, true, [2, 3], [], true],

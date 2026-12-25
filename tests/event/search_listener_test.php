@@ -57,7 +57,6 @@ class search_listener_test extends \phpbb_test_case
 		self::assertSame('posts', $params['show_results']);
 
 		$tag_only = new \ReflectionProperty($listener, 'tag_only');
-		$tag_only->setAccessible(true);
 		$tag_only->setValue($listener, true);
 		$search = new \phpbb\event\data(['id_ary' => [], 'total_match_count' => 0, 'start' => 0]);
 		$listener->search_by_tags($search);
@@ -298,15 +297,21 @@ class search_listener_test extends \phpbb_test_case
 		$manager->expects(self::once())->method('resolve_search_tags_for_forums')
 			->with([1, 2, 3], [2, 4])->willReturn(array_intersect_key($tags, [1 => true, 3 => true]));
 		$renderer->method('url_with_tags')->willReturn('./search.php?sr=topics');
-		$renderer->expects(self::exactly(3))->method('render_for_url')->withConsecutive(
-			[[], './search.php?sr=topics', []],
-			[$tags, './search.php?sr=topics', []],
-			[[2 => $tags[2]], './search.php?sr=topics', []]
-		)->willReturnOnConsecutiveCalls([], [
-			['TAG_ID' => 1, 'TAG_NAME' => 'Tag 1', 'U_FILTER' => './search.php?sr=topics&amp;tags=1'],
-			['TAG_ID' => 2, 'TAG_NAME' => 'Tag 2', 'U_FILTER' => './search.php?sr=topics&amp;tags=2'],
-			['TAG_ID' => 3, 'TAG_NAME' => 'Tag 3', 'U_FILTER' => './search.php?sr=topics&amp;tags=3'],
-		], [['TAG_ID' => 2, 'TAG_NAME' => 'Tag 2', 'U_FILTER' => './search.php?sr=topics&amp;tags=2']]);
+		$render_calls = [
+			[[], []],
+			[$tags, [
+				['TAG_ID' => 1, 'TAG_NAME' => 'Tag 1', 'U_FILTER' => './search.php?sr=topics&amp;tags=1'],
+				['TAG_ID' => 2, 'TAG_NAME' => 'Tag 2', 'U_FILTER' => './search.php?sr=topics&amp;tags=2'],
+				['TAG_ID' => 3, 'TAG_NAME' => 'Tag 3', 'U_FILTER' => './search.php?sr=topics&amp;tags=3'],
+			]],
+			[[2 => $tags[2]], [['TAG_ID' => 2, 'TAG_NAME' => 'Tag 2', 'U_FILTER' => './search.php?sr=topics&amp;tags=2']]],
+		];
+		$renderer->expects(self::exactly(3))->method('render_for_url')
+			->willReturnCallback(static function ($tags, $url, $selected) use (&$render_calls) {
+				list($expected_tags, $result) = array_shift($render_calls);
+				self::assertEquals([$expected_tags, './search.php?sr=topics', []], [$tags, $url, $selected]);
+				return $result;
+			});
 		$assignments->expects(self::once())->method('get_tags_for_topics')
 			->with([42, 43])->willReturn([42 => $tags, 43 => [2 => $tags[2]]]);
 		$template->expects(self::once())->method('assign_vars')->with(self::callback(static function ($vars) {
@@ -337,7 +342,7 @@ class search_listener_test extends \phpbb_test_case
 		self::assertSame([['TAG_ID' => 2, 'TAG_NAME' => 'Tag 2', 'U_FILTER' => '']], $retained['tpl_ary']['TOPIC_TAGS']);
 	}
 
-	public function result_badge_forum_access_data(): array
+	public static function result_badge_forum_access_data(): array
 	{
 		return [
 			'unscoped search reuses the locked forum exclusion' => ['', [], [3], false],

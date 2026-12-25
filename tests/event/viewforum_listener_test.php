@@ -65,7 +65,7 @@ class viewforum_listener_test extends \phpbb_test_case
 			[[], 2, array(1, 2), $sort_params, true],
 			[[], 2, array(1, 2), $sort_params, true],
 		];
-		$renderer->expects(self::exactly(3))->method('render')
+		$renderer->expects(self::exactly(5))->method('render')
 			->willReturnCallback(static function (...$arguments) use (&$render_calls) {
 				self::assertSame(array_shift($render_calls), $arguments);
 				return array();
@@ -120,8 +120,13 @@ class viewforum_listener_test extends \phpbb_test_case
 		self::assertArrayHasKey('TOPIC_TAGS', $row['topic_row']);
 
 		$filter->expects(self::never())->method('get_visible_topic_map');
+		$destination_calls = [[3, true], [4, false]];
 		$filter->expects(self::exactly(2))->method('can_access_shadow_destination')
-			->withConsecutive([3], [4])->willReturnOnConsecutiveCalls(true, false);
+			->willReturnCallback(static function ($forum_id) use (&$destination_calls) {
+				list($expected_forum_id, $result) = array_shift($destination_calls);
+				self::assertEquals($expected_forum_id, $forum_id);
+				return $result;
+			});
 		$listener->load_topic_tags(new \phpbb\event\data(array(
 			'rowset' => array(
 				12 => array('topic_id' => 20, 'topic_moved_id' => 20, 'forum_id' => 3),

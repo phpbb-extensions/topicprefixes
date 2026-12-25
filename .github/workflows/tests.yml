@@ -23,3 +23,14 @@ jobs:
             CODECOV: 1                   # Run code coverage via codecov? 1 or 0
         secrets:
             CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }} # Do not change this
+
+    javascript-tests:
+        name: JavaScript tests
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v6
+            - uses: actions/setup-node@v6
+              with:
+                  node-version: '24'
+            - name: Run autocomplete regression test
+              run: node --test tests/js/topic_tag_search_test.js

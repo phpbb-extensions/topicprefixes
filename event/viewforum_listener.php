@@ -63,9 +63,6 @@ class viewforum_listener implements EventSubscriberInterface
 	/** @var array Tags grouped by topic identifier */
 	protected $topic_tags = [];
 
-	/** @var array Effective tag-bearing topic IDs keyed by displayed topic ID */
-	protected $tag_topic_ids = [];
-
 	/**
 	 * Constructor.
 	 *
@@ -235,13 +232,16 @@ class viewforum_listener implements EventSubscriberInterface
 		}
 
 		$topic_ids = [];
-		$this->tag_topic_ids = [];
 		foreach ($event['rowset'] as $row)
 		{
 			$topic_id = (int) $row['topic_id'];
-			$tag_topic_id = !empty($row['topic_moved_id']) ? (int) $row['topic_moved_id'] : $topic_id;
-			$this->tag_topic_ids[$topic_id] = $tag_topic_id;
-			$topic_ids[] = $tag_topic_id;
+			$moved_id = (int) ($row['topic_moved_id'] ?? 0);
+
+			// phpBB replaces a shadow row only after checking destination visibility.
+			if (!$moved_id || ($topic_id === $moved_id && $this->filter->can_access_shadow_destination((int) $row['forum_id'])))
+			{
+				$topic_ids[] = $topic_id;
+			}
 		}
 		$this->topic_tags = $this->assignments->get_tags_for_topics($topic_ids);
 
@@ -269,8 +269,7 @@ class viewforum_listener implements EventSubscriberInterface
 	public function add_topic_tags($event): void
 	{
 		$topic_id = (int) $event['row']['topic_id'];
-		$tag_topic_id = $this->tag_topic_ids[$topic_id] ?? $topic_id;
-		$tags = $this->topic_tags[$tag_topic_id] ?? [];
+		$tags = $this->topic_tags[$topic_id] ?? [];
 		$topic_row = $event['topic_row'];
 		$topic_row['TOPIC_TAGS'] = $this->display_active_topics
 			? $this->renderer->render_for_url($tags, $this->active_filter_url, $this->selected_ids)

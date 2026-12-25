@@ -11,8 +11,10 @@
 namespace phpbb\topicprefixes\tags;
 
 use phpbb\auth\auth;
+use phpbb\config\config;
 use phpbb\content_visibility;
 use phpbb\db\driver\driver_interface;
+use phpbb\user;
 
 /**
  * Viewforum topic tag query filter.
@@ -28,6 +30,12 @@ class filter
 	/** @var auth Authorization service */
 	protected $auth;
 
+	/** @var user Current user */
+	protected $user;
+
+	/** @var config Board configuration */
+	protected $config;
+
 	/** @var string Topic/tag map table */
 	protected $topic_map_table;
 
@@ -37,11 +45,8 @@ class filter
 	/** @var string Users table */
 	protected $users_table;
 
-	/** @var array|null Forums current user may read */
-	protected $readable_forum_ids;
-
-	/** @var array|null Forums current user may read and list topics in */
-	protected $readable_listable_forum_ids;
+	/** @var array|null Unlocked forums current user may read and list topics in */
+	protected $shadow_destination_forum_ids;
 
 	/**
 	 * Constructor.
@@ -49,15 +54,19 @@ class filter
 	 * @param driver_interface  $db              Database connection
 	 * @param content_visibility $visibility      Content visibility service
 	 * @param auth               $auth            Permission service
+	 * @param user               $user            Current user
+	 * @param config             $config          Board configuration
 	 * @param string             $topic_map_table Topic/tag map table
 	 * @param string             $topics_table    Topics table
 	 * @param string             $users_table     Users table
 	 */
-	public function __construct(driver_interface $db, content_visibility $visibility, auth $auth, string $topic_map_table, string $topics_table, string $users_table)
+	public function __construct(driver_interface $db, content_visibility $visibility, auth $auth, user $user, config $config, string $topic_map_table, string $topics_table, string $users_table)
 	{
 		$this->db = $db;
 		$this->visibility = $visibility;
 		$this->auth = $auth;
+		$this->user = $user;
+		$this->config = $config;
 		$this->topic_map_table = $topic_map_table;
 		$this->topics_table = $topics_table;
 		$this->users_table = $users_table;
@@ -81,8 +90,7 @@ class filter
 			return [];
 		}
 
-		$readable_forums = $this->get_readable_forum_ids();
-		$shadow_forums = $this->get_readable_listable_forum_ids();
+		$readable_forums = array_keys($this->auth->acl_getf('f_read', true));
 		$local_visibility = $this->visibility->get_visibility_sql('topic', $forum_id, 't.');
 
 		$global_condition = '1=0';
@@ -90,13 +98,6 @@ class filter
 		{
 			$global_condition = $this->db->sql_in_set('t.forum_id', $readable_forums) . '
 				AND ' . $this->visibility->get_forums_visibility_sql('topic', $readable_forums, 't.');
-		}
-
-		$shadow_condition = '1=0';
-		if ($shadow_forums)
-		{
-			$shadow_condition = $this->db->sql_in_set('d.forum_id', $shadow_forums) . '
-				AND ' . $this->visibility->get_forums_visibility_sql('topic', $shadow_forums, 'd.');
 		}
 
 		$effective_topic_id = $this->db->sql_case(
@@ -116,11 +117,12 @@ class filter
 						AND t.topic_moved_id = 0
 						AND ' . $local_visibility . ')
 					OR (t.topic_type = ' . POST_GLOBAL . '
+						AND t.topic_moved_id = 0
 						AND ' . $global_condition . ')
 					OR (t.forum_id = ' . $forum_id . '
 						AND t.topic_moved_id <> 0
 						AND ' . $local_visibility . '
-						AND ' . $shadow_condition . ')
+						AND ' . $this->shadow_destination_condition() . ')
 				)
 			ORDER BY pt.prefix_id ASC';
 		$result = $this->db->sql_query($sql);
@@ -132,6 +134,17 @@ class filter
 		$this->db->sql_freeresult($result);
 
 		return $tag_ids;
+	}
+
+	/**
+	 * Check forum access for a shadow destination whose topic visibility was already checked.
+	 *
+	 * @param int $forum_id Destination forum identifier
+	 * @return bool Whether the user can read and list topics in the unlocked forum
+	 */
+	public function can_access_shadow_destination(int $forum_id): bool
+	{
+		return in_array($forum_id, $this->get_shadow_destination_forum_ids(), true);
 	}
 
 	/**
@@ -152,32 +165,29 @@ class filter
 			return [];
 		}
 
-		$destination_forums = $this->get_readable_listable_forum_ids();
-		$destination_condition = '1=0';
-		if ($destination_forums)
-		{
-			$destination_condition = $this->db->sql_in_set('d.forum_id', $destination_forums) . '
-				AND ' . $this->visibility->get_forums_visibility_sql('topic', $destination_forums, 'd.');
-		}
-
-		$sql = 'SELECT t.topic_id, t.topic_moved_id
+		$forums = $this->get_shadow_destination_forum_ids();
+		$sql = 'SELECT t.topic_id AS displayed_topic_id, t.topic_moved_id AS displayed_moved_id, d.*
 			FROM ' . $this->topics_table . ' t
 			LEFT JOIN ' . $this->topics_table . ' d
 				ON d.topic_id = t.topic_moved_id
 			WHERE ' . $this->db->sql_in_set('t.topic_id', $topic_ids) . '
 				AND (
 					t.topic_moved_id = 0
-					OR (t.topic_moved_id <> 0 AND ' . $destination_condition . ')
+					OR (t.topic_moved_id <> 0 AND ' . $this->db->sql_in_set('d.forum_id', $forums, false, true) . ')
 				)
 			ORDER BY t.topic_id ASC';
 		$result = $this->db->sql_query($sql);
 		$topic_map = [];
 		while ($row = $this->db->sql_fetchrow($result))
 		{
-			$topic_id = (int) $row['topic_id'];
-			$topic_map[$topic_id] = !empty($row['topic_moved_id'])
-				? (int) $row['topic_moved_id']
-				: $topic_id;
+			$topic_id = (int) $row['displayed_topic_id'];
+			$moved_id = (int) $row['displayed_moved_id'];
+			// Use the same row visibility check as viewforum, including access for the author.
+			if ($moved_id && !$this->visibility->is_visible('topic', (int) $row['forum_id'], $row))
+			{
+				continue;
+			}
+			$topic_map[$topic_id] = $moved_id ?: $topic_id;
 		}
 		$this->db->sql_freeresult($result);
 
@@ -185,37 +195,48 @@ class filter
 	}
 
 	/**
-	 * Get forums current user may read.
+	 * Build access and visibility checks for a shadow destination aliased as d.
 	 *
-	 * @return array Forum identifiers
+	 * @return string SQL condition
 	 */
-	protected function get_readable_forum_ids(): array
+	protected function shadow_destination_condition(): string
 	{
-		if ($this->readable_forum_ids === null)
+		$forums = $this->get_shadow_destination_forum_ids();
+		if (!$forums)
 		{
-			$this->readable_forum_ids = array_keys($this->auth->acl_getf('f_read', true));
+			return '1=0';
 		}
 
-		return $this->readable_forum_ids;
+		$visible = '(' . $this->visibility->get_forums_visibility_sql('topic', $forums, 'd.') . ')';
+		if ($this->config['display_unapproved_posts'] && (int) $this->user->data['user_id'] !== ANONYMOUS)
+		{
+			// Multi-forum visibility SQL omits the author exception used by is_visible().
+			$visible .= ' OR (d.topic_poster = ' . (int) $this->user->data['user_id'] . '
+				AND ' . $this->db->sql_in_set('d.topic_visibility', [ITEM_UNAPPROVED, ITEM_REAPPROVE]) . ')';
+		}
+
+		return $this->db->sql_in_set('d.forum_id', $forums) . '
+			AND (' . $visible . ')';
 	}
 
 	/**
-	 * Get forums current user may read and list topics in.
+	 * Get unlocked forums current user may read and list topics in.
 	 *
 	 * @return array Forum identifiers
 	 */
-	protected function get_readable_listable_forum_ids(): array
+	protected function get_shadow_destination_forum_ids(): array
 	{
-		if ($this->readable_listable_forum_ids === null)
+		if ($this->shadow_destination_forum_ids === null)
 		{
+			$readable_forums = array_keys($this->auth->acl_getf('f_read', true));
 			$listable_forums = array_keys($this->auth->acl_getf('f_list_topics', true));
-			$this->readable_listable_forum_ids = array_values(array_intersect(
-				$this->get_readable_forum_ids(),
-				$listable_forums
+			$this->shadow_destination_forum_ids = array_values(array_diff(
+				array_intersect($readable_forums, $listable_forums),
+				$this->user->get_passworded_forums()
 			));
 		}
 
-		return $this->readable_listable_forum_ids;
+		return $this->shadow_destination_forum_ids;
 	}
 
 	/**
@@ -232,7 +253,19 @@ class filter
 			$topic_alias . '.topic_moved_id',
 			$topic_alias . '.topic_id'
 		);
-		return $this->topic_id_condition($topic_id, $tag_ids);
+		$tag_condition = $this->topic_id_condition($topic_id, $tag_ids);
+		if ($tag_condition === '1=1')
+		{
+			return $tag_condition;
+		}
+
+		return $tag_condition . '
+			AND (' . $topic_alias . '.topic_moved_id = 0 OR EXISTS (
+				SELECT 1
+				FROM ' . $this->topics_table . ' d
+				WHERE d.topic_id = ' . $topic_alias . '.topic_moved_id
+					AND ' . $this->shadow_destination_condition() . '
+			))';
 	}
 
 	/**

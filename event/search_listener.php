@@ -60,14 +60,14 @@ class search_listener implements EventSubscriberInterface
 	/** @var array|null Selected exact tag records */
 	protected $selected_tags;
 
-	/** @var string all or any */
-	protected $match = 'all';
-
 	/** @var bool Whether current request is tag-only */
 	protected $tag_only = false;
 
 	/** @var array Tags grouped by topic identifier */
 	protected $search_tags = [];
+
+	/** @var array Tags eligible for filter links, keyed by identifier */
+	protected $linkable_tags = [];
 
 	/** @var bool Whether current search supports topic tag filtering */
 	protected $filterable = false;
@@ -86,6 +86,9 @@ class search_listener implements EventSubscriberInterface
 
 	/** @var array|null Searchable forum IDs for current session */
 	protected $searchable_forum_ids;
+
+	/** @var array|null phpBB forum exclusions for an unscoped search */
+	protected $search_excluded_forum_ids;
 
 	/**
 	 * Constructor.
@@ -260,7 +263,6 @@ class search_listener implements EventSubscriberInterface
 				(int) $tag['prefix_id'],
 				$tag['prefix_tag'],
 				strtoupper($tag['prefix_color']),
-				$tag['search_name'],
 				$this->renderer->contrast_color($tag['prefix_color']),
 			];
 		}
@@ -385,6 +387,13 @@ class search_listener implements EventSubscriberInterface
 			? $this->append_url_parameter($this->clear_filter_url, 'tag_match=any')
 			: $this->clear_filter_url;
 		$event['u_search'] = $this->renderer->url_with_tags($this->filter_url, $this->get_selected_ids());
+
+		// Forum-scoped and Active Topics searches also exclude forums the viewer may access.
+		if ($this->searchable_forum_ids === null && isset($event['ex_fid_ary'])
+			&& ($event['search_id'] ?? '') !== 'active_topics' && !$this->request->variable('fid', [0]))
+		{
+			$this->search_excluded_forum_ids = $event['ex_fid_ary'];
+		}
 	}
 
 	/**
@@ -401,6 +410,7 @@ class search_listener implements EventSubscriberInterface
 			$topic_ids[] = (int) $row['topic_id'];
 		}
 		$this->search_tags = $this->assignments->get_tags_for_topics($topic_ids);
+		$this->linkable_tags = [];
 
 		if (!$this->filterable || !$this->filter_url)
 		{
@@ -409,6 +419,21 @@ class search_listener implements EventSubscriberInterface
 
 		$selected_ids = $this->get_selected_ids();
 		$selected_tags = $this->get_selected_tags();
+		$this->linkable_tags = $selected_tags;
+		$result_tags = [];
+		foreach ($this->search_tags as $tags)
+		{
+			$result_tags += $tags;
+		}
+		$unchecked_tags = array_diff_key($result_tags, $selected_tags);
+		if ($unchecked_tags)
+		{
+			$this->linkable_tags += $this->manager->resolve_search_tags_for_forums(
+				array_keys($unchecked_tags),
+				$this->get_searchable_forum_ids()
+			);
+		}
+
 		$this->template->assign_vars([
 			'S_SEARCH_TOPIC_TAG_FILTERED' => !empty($selected_ids),
 			'SEARCH_TOPIC_TAG_FILTERS' => $this->renderer->render_for_url($selected_tags, $this->filter_url, $selected_ids),
@@ -431,6 +456,14 @@ class search_listener implements EventSubscriberInterface
 		$tpl['TOPIC_TAGS'] = $this->filterable && $this->filter_url
 			? $this->renderer->render_for_url($tags, $this->filter_url, $this->get_selected_ids())
 			: $this->renderer->render($tags);
+		foreach ($tpl['TOPIC_TAGS'] as &$tag)
+		{
+			if (!isset($this->linkable_tags[$tag['TAG_ID']]))
+			{
+				$tag['U_FILTER'] = '';
+			}
+		}
+		unset($tag);
 		$event['tpl_ary'] = $tpl;
 	}
 
@@ -476,7 +509,7 @@ class search_listener implements EventSubscriberInterface
 		$listable = array_keys($this->auth->acl_getf('f_list_topics', true));
 		$forum_ids = array_diff(
 			array_intersect($readable, $searchable, $listable),
-			$this->user->get_passworded_forums()
+			$this->search_excluded_forum_ids ?? $this->user->get_passworded_forums()
 		);
 		$forum_ids = array_values(array_unique(array_map('intval', $forum_ids)));
 		sort($forum_ids, SORT_NUMERIC);
@@ -504,7 +537,7 @@ class search_listener implements EventSubscriberInterface
 	protected function get_match(): string
 	{
 		$match = (string) $this->request->variable('tag_match', 'all');
-		return $this->match = $match === 'any' ? 'any' : 'all';
+		return $match === 'any' ? 'any' : 'all';
 	}
 
 	/**

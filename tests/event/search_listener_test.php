@@ -556,20 +556,31 @@ class search_listener_test extends \phpbb_test_case
 		$listener->configure_search_form(new \phpbb\event\data([]));
 	}
 
-	public function test_sphinx_rejects_combined_tag_search(): void
+	/**
+	 * @dataProvider sphinx_combined_tag_search_data
+	 */
+	public function test_sphinx_rejects_combined_tag_search(string $keywords, string $add_keywords): void
 	{
 		list($listener, $manager, $assignments, $filter, $renderer, $request, $template, $language, $auth, $config) = $this->listener();
 		$config['search_type'] = '\\phpbb\\search\\fulltext_sphinx';
-		$request->method('variable')->willReturnCallback(static function ($name, $default) {
-			return $name === 'tags' ? '1' : $default;
+		$request->method('variable')->willReturnCallback(static function ($name, $default) use ($add_keywords) {
+			return ['tags' => '1', 'add_keywords' => $add_keywords][$name] ?? $default;
 		});
 		$manager->method('resolve_search_tags_for_forums')->willReturn($this->search_tags([1]));
 		$language->method('lang')->with('TOPIC_TAG_SEARCH_SPHINX_UNSUPPORTED')->willReturn('Unsupported');
 
 		$this->setExpectedTriggerError(E_USER_NOTICE, 'Unsupported');
 		$listener->validate_submission(new \phpbb\event\data([
-			'keywords' => 'security', 'author' => '', 'author_id' => 0, 'search_id' => '', 'submit' => true,
+			'keywords' => $keywords, 'author' => '', 'author_id' => 0, 'search_id' => '', 'submit' => true,
 		]));
+	}
+
+	public function sphinx_combined_tag_search_data(): array
+	{
+		return [
+			'keywords from the search form' => ['security', ''],
+			'keywords from search these results' => ['', 'security'],
+		];
 	}
 
 	protected function listener(array $forum_ids = [2], array $locked_forums = []): array

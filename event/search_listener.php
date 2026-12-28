@@ -162,9 +162,11 @@ class search_listener implements EventSubscriberInterface
 
 		$this->filterable = true;
 		$event['submit'] = true;
+		// phpBB merges add_keywords into keywords after this event.
 		$combined = trim((string) $event['keywords']) !== ''
 			|| trim((string) $event['author']) !== ''
-			|| !empty($event['author_id']);
+			|| !empty($event['author_id'])
+			|| $this->request->variable('add_keywords', '', true);
 		if ($combined && (string) $this->config['search_type'] === '\\phpbb\\search\\fulltext_sphinx')
 		{
 			$this->load_language();

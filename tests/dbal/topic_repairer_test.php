@@ -206,7 +206,7 @@ class topic_repairer_test extends tags_base
 		self::assertSame($title, $plan['after']);
 		self::assertSame([], $plan['changes']);
 
-		$result = $repairer->apply($plan);
+		$result = $repairer->apply_batch([$plan]);
 		self::assertSame(0, $result['assignments']);
 		self::assertSame(0, $result['topics']);
 		self::assertSame($title, $this->field('phpbb_topics', 'topic_title', 'topic_id = 13'));
@@ -236,7 +236,7 @@ class topic_repairer_test extends tags_base
 			'caches' => 0,
 			'skipped' => 0,
 			'conflicts' => 0,
-		], $repairer->apply($plan));
+		], $repairer->apply_batch([$plan]));
 		self::assertSame('Topic', $this->field('phpbb_topics', 'topic_title', 'topic_id = 13'));
 		self::assertSame('First', $this->field('phpbb_posts', 'post_subject', 'post_id = 9100'));
 		self::assertSame('Bug Reply', $this->field('phpbb_posts', 'post_subject', 'post_id = 9101'));
@@ -295,7 +295,7 @@ class topic_repairer_test extends tags_base
 			'caches' => 0,
 			'skipped' => 0,
 			'conflicts' => 1,
-		], $repairer->apply($plan));
+		], $repairer->apply_batch([$plan]));
 		self::assertSame('Bug Topic', $this->field('phpbb_topics', 'topic_title', 'topic_id = 13'));
 		self::assertSame('Edited', $this->field('phpbb_posts', 'post_subject', 'post_id = 9200'));
 		self::assertSame(0, (int) $this->field(
@@ -313,7 +313,7 @@ class topic_repairer_test extends tags_base
 		$plan = iterator_to_array($repairer->preview_recovery())[0];
 		$this->db->sql_query('INSERT INTO phpbb_topic_prefixes_topics (topic_id, prefix_id) VALUES (13, 1)');
 
-		$result = $repairer->apply($plan);
+		$result = $repairer->apply_batch([$plan]);
 
 		self::assertSame(1, $result['conflicts']);
 		self::assertSame('Bug Topic', $this->field('phpbb_topics', 'topic_title', 'topic_id = 13'));
@@ -327,7 +327,7 @@ class topic_repairer_test extends tags_base
 		$plan = iterator_to_array($repairer->preview_recovery())[0];
 		$this->db->sql_query('DELETE FROM phpbb_topic_prefixes_forums WHERE forum_id = 2 AND prefix_id = 1');
 
-		$result = $repairer->apply($plan);
+		$result = $repairer->apply_batch([$plan]);
 
 		self::assertSame(1, $result['conflicts']);
 		self::assertSame(0, (int) $this->field('phpbb_topic_prefixes_topics', 'COUNT(*)', 'topic_id = 13'));

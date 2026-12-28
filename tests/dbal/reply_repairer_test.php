@@ -118,14 +118,14 @@ class reply_repairer_test extends tags_base
 			'caches' => 0,
 			'skipped' => 0,
 			'conflicts' => 0,
-		], $repairer->apply($plans[0]));
+		], $repairer->apply_batch([$plans[0]]));
 		self::assertSame([
 			'topics' => 0,
 			'subjects' => 1,
 			'caches' => 3,
 			'skipped' => 0,
 			'conflicts' => 0,
-		], $repairer->apply($plans[1]));
+		], $repairer->apply_batch([$plans[1]]));
 		self::assertSame('Clean topic', $this->field('phpbb_topics', 'topic_title', 'topic_id = 10'));
 		self::assertSame('[OLD] First', $this->field('phpbb_posts', 'post_subject', 'post_id = 100'));
 		self::assertSame('Custom subject', $this->field('phpbb_posts', 'post_subject', 'post_id = 101'));
@@ -213,7 +213,7 @@ class reply_repairer_test extends tags_base
 		$this->db->sql_query($sql);
 		$repairer = $this->create_repairer();
 		$plans = iterator_to_array($repairer->preview(2, '[OLD]'));
-		self::assertSame(0, $repairer->apply($plans[1])['caches']);
+		self::assertSame(0, $repairer->apply_batch([$plans[1]])['caches']);
 		self::assertSame('[OLD] Different', $this->field('phpbb_forums', 'forum_last_post_subject', 'forum_id = 2'));
 		self::assertSame('Re: [OLD] Last custom', $this->field('phpbb_forums', 'forum_last_post_subject', 'forum_id = 3'));
 	}
@@ -227,8 +227,8 @@ class reply_repairer_test extends tags_base
 		$this->db->sql_query($sql);
 		$repairer = $this->create_repairer();
 		$plans = iterator_to_array($repairer->preview(2, '[OLD]'));
-		self::assertSame(1, $repairer->apply($plans[0])['caches']);
-		self::assertSame(0, $repairer->apply($plans[1])['conflicts']);
+		self::assertSame(1, $repairer->apply_batch([$plans[0]])['caches']);
+		self::assertSame(0, $repairer->apply_batch([$plans[1]])['conflicts']);
 	}
 
 	public function test_changed_subject_or_topic_eligibility_skips_conflicts(): void
@@ -240,12 +240,12 @@ class reply_repairer_test extends tags_base
 			SET post_subject = '[OLD] Edited'
 			WHERE post_id = 101";
 		$this->db->sql_query($sql);
-		self::assertSame(1, $repairer->apply($plans[0])['conflicts']);
+		self::assertSame(1, $repairer->apply_batch([$plans[0]])['conflicts']);
 		$sql = 'DELETE
 			FROM phpbb_topic_prefixes_topics
 			WHERE topic_id = 10';
 		$this->db->sql_query($sql);
-		self::assertSame(1, $repairer->apply($plans[1])['conflicts']);
+		self::assertSame(1, $repairer->apply_batch([$plans[1]])['conflicts']);
 		self::assertSame('Re: [OLD] Last custom', $this->field('phpbb_posts', 'post_subject', 'post_id = 102'));
 	}
 
@@ -272,7 +272,7 @@ class reply_repairer_test extends tags_base
 		$this->db->sql_query($sql);
 		try
 		{
-			$repairer->apply($plans[1]);
+			$repairer->apply_batch([$plans[1]]);
 			self::fail('Expected maintenance failure');
 		}
 		catch (\RuntimeException $e)
@@ -322,7 +322,7 @@ class reply_repairer_test extends tags_base
 		$plans = iterator_to_array($repairer->preview(2, '[OLD]'));
 		self::assertLessThanOrEqual(10, $this->db->sql_num_queries() - $before_queries);
 		self::assertCount(103, $plans);
-		$repairer->apply($plans[0]);
+		$repairer->apply_batch([$plans[0]]);
 		self::assertCount(102, iterator_to_array($repairer->preview(2, '[OLD]')));
 	}
 

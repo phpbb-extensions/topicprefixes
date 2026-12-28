@@ -414,23 +414,6 @@ class title_repairer
 	}
 
 	/**
-	 * Apply one confirmed snapshot using engine-appropriate guarded updates.
-	 *
-	 * Nontransactional MySQL tables are preflighted before writes. Transactional
-	 * databases rely on rollback, while guarded updates still detect races.
-	 * Previously committed repair units are retained if a later unit fails.
-	 *
-	 * @param array $plan Confirmed repair snapshot
-	 * @return array Counts of changed topics, subjects, caches, skipped fields and conflicts
-	 * @throws \RuntimeException When maintenance mode fails or data conflicts
-	 * @throws \Throwable When a transaction fails
-	 */
-	public function apply(array $plan): array
-	{
-		return $this->apply_batch([$plan]);
-	}
-
-	/**
 	 * Apply one bounded batch of confirmed repair snapshots.
 	 *
 	 * Known stale snapshots on nontransactional tables are removed in bulk.

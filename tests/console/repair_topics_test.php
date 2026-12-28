@@ -475,16 +475,28 @@ class repair_topics_test extends \phpbb_test_case
 		self::assertStringContainsString('Remove "[OLD]" from reply subjects in Forum (#2)', $tester->getDisplay());
 	}
 
-	public function test_uncertain_recovery_is_not_applied(): void
+	public function test_ambiguous_encoded_prefix_displays_as_manual_only(): void
 	{
 		$plan = $this->recovery_plan();
 		$plan['reason'] = 'ambiguous';
+		$plan['prefix'] = 'R&D😇';
+		$plan['tag_ids'] = [7, 5, 6];
+		$plan['tag_names'] = ['R&D😇', 'R&D', '😇'];
+		$plan['before'] = $plan['after'] = 'R&amp;D&#128519; Topic';
 		$plan['changes'] = [];
 		$tester = $this->create_tester([$plan]);
 		$this->topic_repairer->expects(self::never())->method('apply_batch');
 		$this->log->expects(self::never())->method('add');
 		$tester->setInputs(['0', '3']);
+
 		self::assertSame(0, $tester->execute([], ['interactive' => true]));
+		$display = $tester->getDisplay();
+		self::assertStringContainsString('R&D😇, R&D, 😇', $display);
+		self::assertStringContainsString('R&D😇 Topic', $display);
+		self::assertStringContainsString('Skipped: choose the tag by editing the topic', $display);
+		self::assertStringNotContainsString('R&amp;D', $display);
+		self::assertStringNotContainsString('&#128519;', $display);
+		self::assertStringNotContainsString('Approve this group?', $display);
 	}
 
 	public function test_recovery_group_preview_can_stop_before_all_pages(): void
@@ -598,16 +610,15 @@ class repair_topics_test extends \phpbb_test_case
 		self::assertSame(0, $tester->execute([], ['interactive' => true]));
 	}
 
-	public function test_recovery_prefix_displays_decoded_unicode_emoji_and_slashes(): void
+	public function test_recovery_prefix_displays_literal_text(): void
 	{
 		$plan = $this->recovery_plan();
-		$plan['prefix'] = '&#128519;/バグ';
+		$plan['prefix'] = '😇/バグ &amp;';
 		$tester = $this->create_tester([$plan]);
 		$tester->setInputs(['0', 'no', '3']);
 
 		self::assertSame(0, $tester->execute([], ['interactive' => true]));
-		self::assertStringContainsString('"😇/バグ"', $tester->getDisplay());
-		self::assertStringNotContainsString('&#128519;', $tester->getDisplay());
+		self::assertStringContainsString('"😇/バグ &amp;"', $tester->getDisplay());
 		self::assertStringNotContainsString('\\u30d0', $tester->getDisplay());
 		self::assertStringNotContainsString('\\ud83d', $tester->getDisplay());
 		self::assertStringNotContainsString('\\/', $tester->getDisplay());

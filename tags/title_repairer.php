@@ -281,18 +281,22 @@ class title_repairer
 	/**
 	 * Build one repair snapshot from batch-loaded rows.
 	 *
-	 * @param array  $row          Topic row
-	 * @param string $prefix       Display-form literal prefix
-	 * @param array  $posts        Post rows keyed by post identifier
-	 * @param array  $forum_caches Forum rows grouped by last post identifier
+	 * @param array         $row          Topic row
+	 * @param string        $prefix       Display-form literal prefix
+	 * @param array         $posts        Post rows keyed by post identifier
+	 * @param array         $forum_caches Forum rows grouped by last post identifier
+	 * @param callable|null $clean        Optional cleaner for a stored title or subject
 	 * @return array|null Repair snapshot, or null when the topic is unmatched
 	 * @throws \InvalidArgumentException When the prefix is invalid
 	 */
-	protected function plan_from_row(array $row, string $prefix, array $posts, array $forum_caches): ?array
+	protected function plan_from_row(array $row, string $prefix, array $posts, array $forum_caches, ?callable $clean = null): ?array
 	{
+		$clean = $clean ?? static function (string $text) use ($prefix): string {
+			return self::clean($text, $prefix);
+		};
 		$topic_id = (int) $row['topic_id'];
 		$forum_id = (int) $row['forum_id'];
-		$after = self::clean($row['topic_title'], $prefix);
+		$after = $clean($row['topic_title']);
 		if ($after === $row['topic_title'])
 		{
 			return null;
@@ -314,7 +318,7 @@ class title_repairer
 			return $plan;
 		}
 
-		$this->add_change($plan, $this->topics, 'topic_id', $row, 'topic_title');
+		$this->add_change($plan, $this->topics, 'topic_id', $row, 'topic_title', $clean);
 
 		// A moved shadow can point into a different topic; never modify its posts.
 		$first_id = (int) $row['topic_first_post_id'];
@@ -325,7 +329,7 @@ class title_repairer
 			&& (int) $first_post['forum_id'] === $forum_id)
 		{
 			$before = count($plan['changes']);
-			$this->add_change($plan, $this->posts, 'post_id', $first_post, 'post_subject');
+			$this->add_change($plan, $this->posts, 'post_id', $first_post, 'post_subject', $clean);
 			$first_changed = count($plan['changes']) > $before;
 		}
 
@@ -333,12 +337,12 @@ class title_repairer
 		if ($first_changed && (int) $row['topic_last_post_id'] === $first_id
 			&& $row['topic_last_post_subject'] === $first_post['post_subject'])
 		{
-			$this->add_change($plan, $this->topics, 'topic_id', $row, 'topic_last_post_subject');
+			$this->add_change($plan, $this->topics, 'topic_id', $row, 'topic_last_post_subject', $clean);
 			foreach ($forum_caches[$first_id] ?? [] as $forum)
 			{
 				if ($forum['forum_last_post_subject'] === $first_post['post_subject'])
 				{
-					$this->add_change($plan, $this->forums, 'forum_id', $forum, 'forum_last_post_subject');
+					$this->add_change($plan, $this->forums, 'forum_id', $forum, 'forum_last_post_subject', $clean);
 				}
 			}
 		}
@@ -349,17 +353,18 @@ class title_repairer
 	/**
 	 * Append a matching nonblank field change or count a skipped blank result.
 	 *
-	 * @param array  $plan  Repair snapshot updated by reference
-	 * @param string $table Table containing the field
-	 * @param string $key   Row identifier column
-	 * @param array  $row   Original row values used to guard the update
-	 * @param string $field Text column to clean
+	 * @param array    $plan  Repair snapshot updated by reference
+	 * @param string   $table Table containing the field
+	 * @param string   $key   Row identifier column
+	 * @param array    $row   Original row values used to guard the update
+	 * @param string   $field Text column to clean
+	 * @param callable $clean Cleaner for the stored field
 	 * @return void
 	 * @throws \InvalidArgumentException When the snapshot prefix is invalid
 	 */
-	protected function add_change(array &$plan, string $table, string $key, array $row, string $field): void
+	protected function add_change(array &$plan, string $table, string $key, array $row, string $field, callable $clean): void
 	{
-		$after = self::clean($row[$field], $plan['prefix']);
+		$after = $clean($row[$field]);
 		if ($after === $row[$field])
 		{
 			return;

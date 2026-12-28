@@ -370,7 +370,7 @@ class search_listener implements EventSubscriberInterface
 	}
 
 	/**
-	 * Preserve selected tags in search sorting and pagination URLs.
+	 * Preserve selected tags in search URLs and display active filters.
 	 *
 	 * @param \phpbb\event\data $event Event data
 	 * @return void
@@ -386,7 +386,8 @@ class search_listener implements EventSubscriberInterface
 		$this->filter_url = $this->get_match() === 'any'
 			? $this->append_url_parameter($this->clear_filter_url, 'tag_match=any')
 			: $this->clear_filter_url;
-		$event['u_search'] = $this->renderer->url_with_tags($this->filter_url, $this->get_selected_ids());
+		$selected_ids = $this->get_selected_ids();
+		$event['u_search'] = $this->renderer->url_with_tags($this->filter_url, $selected_ids);
 
 		// Forum-scoped and Active Topics searches also exclude forums the viewer may access.
 		if ($this->searchable_forum_ids === null && isset($event['ex_fid_ary'])
@@ -394,6 +395,17 @@ class search_listener implements EventSubscriberInterface
 		{
 			$this->search_excluded_forum_ids = $event['ex_fid_ary'];
 		}
+
+		// Search may render the filter bar without processing any result rows.
+		if ($selected_ids)
+		{
+			$this->load_language();
+		}
+		$this->template->assign_vars([
+			'S_SEARCH_TOPIC_TAG_FILTERED' => !empty($selected_ids),
+			'SEARCH_TOPIC_TAG_FILTERS' => $this->renderer->render_for_url($this->get_selected_tags(), $this->filter_url, $selected_ids),
+			'U_CLEAR_SEARCH_TOPIC_TAG_FILTERS' => $this->clear_filter_url,
+		]);
 	}
 
 	/**
@@ -417,7 +429,6 @@ class search_listener implements EventSubscriberInterface
 			return;
 		}
 
-		$selected_ids = $this->get_selected_ids();
 		$selected_tags = $this->get_selected_tags();
 		$this->linkable_tags = $selected_tags;
 		$result_tags = [];
@@ -433,12 +444,6 @@ class search_listener implements EventSubscriberInterface
 				$this->get_searchable_forum_ids()
 			);
 		}
-
-		$this->template->assign_vars([
-			'S_SEARCH_TOPIC_TAG_FILTERED' => !empty($selected_ids),
-			'SEARCH_TOPIC_TAG_FILTERS' => $this->renderer->render_for_url($selected_tags, $this->filter_url, $selected_ids),
-			'U_CLEAR_SEARCH_TOPIC_TAG_FILTERS' => $this->clear_filter_url,
-		]);
 	}
 
 	/**
@@ -553,7 +558,7 @@ class search_listener implements EventSubscriberInterface
 	}
 
 	/**
-	 * Load tooltip language once for search results.
+	 * Load language for filter controls and badge tooltips once.
 	 *
 	 * @return void
 	 */

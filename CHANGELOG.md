@@ -1,6 +1,6 @@
 # Changelog
 
-### 2.0.0-dev - TBD
+### 2.0.0 - 2026-12-12
 
 - Renamed phpBB Topic Prefixes to phpBB Topic Tags and replaced single text prefixes embedded in titles with relational topic metadata.
 - Added multiple color-coded tags per topic with automatic badge text contrast and badges throughout forum, topic, MCP, and search displays.

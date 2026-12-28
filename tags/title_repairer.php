@@ -202,7 +202,7 @@ class title_repairer
 			foreach ($topics as $topic)
 			{
 				$cursor = (int) $topic['topic_id'];
-				$plan = $this->plan_from_row($topic, $prefix, $posts, $forum_caches);
+				$plan = $this->plan_from_row($topic, $prefix, $posts, $forum_caches, false);
 				if ($plan !== null)
 				{
 					yield $plan;
@@ -281,22 +281,19 @@ class title_repairer
 	/**
 	 * Build one repair snapshot from batch-loaded rows.
 	 *
-	 * @param array         $row          Topic row
-	 * @param string        $prefix       Display-form literal prefix
-	 * @param array         $posts        Post rows keyed by post identifier
-	 * @param array         $forum_caches Forum rows grouped by last post identifier
-	 * @param callable|null $clean        Optional cleaner for a stored title or subject
+	 * @param array  $row          Topic row
+	 * @param string $prefix       Display prefix, or stored prefix with its separator for exact matching
+	 * @param array  $posts        Post rows keyed by post identifier
+	 * @param array  $forum_caches Forum rows grouped by last post identifier
+	 * @param bool   $match_stored_prefix Match the stored prefix bytes directly
 	 * @return array|null Repair snapshot, or null when the topic is unmatched
 	 * @throws \InvalidArgumentException When the prefix is invalid
 	 */
-	protected function plan_from_row(array $row, string $prefix, array $posts, array $forum_caches, ?callable $clean = null): ?array
+	protected function plan_from_row(array $row, string $prefix, array $posts, array $forum_caches, bool $match_stored_prefix): ?array
 	{
-		$clean = $clean ?? static function (string $text) use ($prefix): string {
-			return self::clean($text, $prefix);
-		};
 		$topic_id = (int) $row['topic_id'];
 		$forum_id = (int) $row['forum_id'];
-		$after = $clean($row['topic_title']);
+		$after = $this->strip_prefix($row['topic_title'], $prefix, $match_stored_prefix);
 		if ($after === $row['topic_title'])
 		{
 			return null;
@@ -318,7 +315,7 @@ class title_repairer
 			return $plan;
 		}
 
-		$this->add_change($plan, $this->topics, 'topic_id', $row, 'topic_title', $clean);
+		$this->add_change($plan, $this->topics, 'topic_id', $row, 'topic_title', $match_stored_prefix);
 
 		// A moved shadow can point into a different topic; never modify its posts.
 		$first_id = (int) $row['topic_first_post_id'];
@@ -329,7 +326,7 @@ class title_repairer
 			&& (int) $first_post['forum_id'] === $forum_id)
 		{
 			$before = count($plan['changes']);
-			$this->add_change($plan, $this->posts, 'post_id', $first_post, 'post_subject', $clean);
+			$this->add_change($plan, $this->posts, 'post_id', $first_post, 'post_subject', $match_stored_prefix);
 			$first_changed = count($plan['changes']) > $before;
 		}
 
@@ -337,12 +334,12 @@ class title_repairer
 		if ($first_changed && (int) $row['topic_last_post_id'] === $first_id
 			&& $row['topic_last_post_subject'] === $first_post['post_subject'])
 		{
-			$this->add_change($plan, $this->topics, 'topic_id', $row, 'topic_last_post_subject', $clean);
+			$this->add_change($plan, $this->topics, 'topic_id', $row, 'topic_last_post_subject', $match_stored_prefix);
 			foreach ($forum_caches[$first_id] ?? [] as $forum)
 			{
 				if ($forum['forum_last_post_subject'] === $first_post['post_subject'])
 				{
-					$this->add_change($plan, $this->forums, 'forum_id', $forum, 'forum_last_post_subject', $clean);
+					$this->add_change($plan, $this->forums, 'forum_id', $forum, 'forum_last_post_subject', $match_stored_prefix);
 				}
 			}
 		}
@@ -353,18 +350,18 @@ class title_repairer
 	/**
 	 * Append a matching nonblank field change or count a skipped blank result.
 	 *
-	 * @param array    $plan  Repair snapshot updated by reference
-	 * @param string   $table Table containing the field
-	 * @param string   $key   Row identifier column
-	 * @param array    $row   Original row values used to guard the update
-	 * @param string   $field Text column to clean
-	 * @param callable $clean Cleaner for the stored field
+	 * @param array  $plan  Repair snapshot updated by reference
+	 * @param string $table Table containing the field
+	 * @param string $key   Row identifier column
+	 * @param array  $row   Original row values used to guard the update
+	 * @param string $field Text column to clean
+	 * @param bool   $match_stored_prefix Match the stored prefix bytes directly
 	 * @return void
 	 * @throws \InvalidArgumentException When the snapshot prefix is invalid
 	 */
-	protected function add_change(array &$plan, string $table, string $key, array $row, string $field, callable $clean): void
+	protected function add_change(array &$plan, string $table, string $key, array $row, string $field, bool $match_stored_prefix): void
 	{
-		$after = $clean($row[$field]);
+		$after = $this->strip_prefix($row[$field], $plan['prefix'], $match_stored_prefix);
 		if ($after === $row[$field])
 		{
 			return;
@@ -382,6 +379,19 @@ class title_repairer
 			'field' => $field,
 			'after' => $after,
 		];
+	}
+
+	/**
+	 * Strip a display prefix or an exact stored prefix with its separator.
+	 */
+	private function strip_prefix(string $text, string $prefix, bool $match_stored_prefix): string
+	{
+		if (!$match_stored_prefix)
+		{
+			return self::clean($text, $prefix);
+		}
+
+		return strpos($text, $prefix) === 0 ? substr($text, strlen($prefix)) : $text;
 	}
 
 	/**
@@ -746,8 +756,10 @@ class title_repairer
 					$value_sql = $field;
 					foreach (array_reverse($batch) as $item)
 					{
+						// WHERE checks the snapshot before MySQL evaluates SET assignments in order.
+						$key = $item['key'];
 						$value_sql = $this->db->sql_case(
-							$this->change_guard($item),
+							$key . ' = ' . $this->literal((string) $item['row'][$key]),
 							$this->literal($item['values'][$field]),
 							$value_sql
 						);

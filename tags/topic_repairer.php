@@ -123,14 +123,10 @@ class topic_repairer extends title_repairer
 				}
 
 				$stored_prefix = $match['stored_prefix'] . ' ';
-				$clean = static function (string $text) use ($stored_prefix): string {
-					return strpos($text, $stored_prefix) === 0
-						? substr($text, strlen($stored_prefix))
-						: $text;
-				};
-				$plan = $this->plan_from_row($topic, $match['prefix'], $posts, $forum_caches, $clean);
+				$plan = $this->plan_from_row($topic, $stored_prefix, $posts, $forum_caches, true);
 				if ($plan !== null)
 				{
+					$plan['prefix'] = $match['prefix'];
 					$plan['tag_ids'] = $match['tag_ids'];
 					$plan['tag_names'] = $match['tag_names'];
 					$plan['reason'] = 'eligible';

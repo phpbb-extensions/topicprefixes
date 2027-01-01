@@ -122,9 +122,11 @@ class topic_repairer extends title_repairer
 					continue;
 				}
 
-				$plan = $this->plan_from_row($topic, $match['prefix'], $posts, $forum_caches);
+				$stored_prefix = $match['stored_prefix'] . ' ';
+				$plan = $this->plan_from_row($topic, $stored_prefix, $posts, $forum_caches, true);
 				if ($plan !== null)
 				{
+					$plan['prefix'] = $match['prefix'];
 					$plan['tag_ids'] = $match['tag_ids'];
 					$plan['tag_names'] = $match['tag_names'];
 					$plan['reason'] = 'eligible';
@@ -198,7 +200,7 @@ class topic_repairer extends title_repairer
 	 *
 	 * @param string $title Stored topic title
 	 * @param array  $tags  Tag rows available in the topic's forum
-	 * @return array|null Matched prefix and tags, or null when no prefix matches
+	 * @return array|null Matched stored prefix, display prefix, and tags, or null when unmatched
 	 */
 	protected function match_prefix(string $title, array $tags): ?array
 	{
@@ -254,12 +256,14 @@ class topic_repairer extends title_repairer
 				$tag_id = (int) $tag['prefix_id'];
 				$tag_name = $tag['prefix_tag'];
 				$tag_ids[$tag_id] = $tag_id;
-				$tag_names[$tag_name] = $tag_name;
+				$tag_names[$tag_name] = manager::decode_name($tag_name);
 			}
 		}
 
+		$stored_prefix = substr($title, 0, $longest);
 		return [
-			'prefix' => substr($title, 0, $longest),
+			'prefix' => manager::decode_name($stored_prefix),
+			'stored_prefix' => $stored_prefix,
 			'tag_ids' => array_values($tag_ids),
 			'tag_names' => array_values($tag_names),
 			'ambiguous' => count($paths) > 1,

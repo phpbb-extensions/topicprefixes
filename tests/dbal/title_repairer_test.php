@@ -127,7 +127,7 @@ class title_repairer_test extends tags_base
 			'caches' => 0,
 			'skipped' => 0,
 			'conflicts' => 0,
-		], $repairer->apply($plans[0]));
+		], $repairer->apply_batch([$plans[0]]));
 		self::assertSame('[PHP] Topic', $this->field('phpbb_topics', 'topic_title', 'topic_id = 10'));
 		self::assertSame('First', $this->field('phpbb_posts', 'post_subject', 'post_id = 100'));
 		self::assertSame('[OLD] Reply', $this->field('phpbb_posts', 'post_subject', 'post_id = 101'));
@@ -152,7 +152,7 @@ class title_repairer_test extends tags_base
 			'caches' => 0,
 			'skipped' => 0,
 			'conflicts' => 1,
-		], $repairer->apply($plan));
+		], $repairer->apply_batch([$plan]));
 		self::assertSame('[OLD][PHP] Topic', $this->field('phpbb_topics', 'topic_title', 'topic_id = 10'));
 		self::assertSame('Edited', $this->field('phpbb_posts', 'post_subject', 'post_id = 100'));
 	}
@@ -210,7 +210,7 @@ class title_repairer_test extends tags_base
 			SET forum_last_post_id = 100, forum_last_post_subject = '[OLD] First'");
 		$repairer = $this->repairer();
 		$plan = iterator_to_array($repairer->preview(2, '[OLD]'))[0];
-		$result = $repairer->apply($plan);
+		$result = $repairer->apply_batch([$plan]);
 		self::assertSame(3, $result['caches']);
 		self::assertSame('First', $this->field('phpbb_posts', 'post_subject', 'post_id = 100'));
 		self::assertSame('First', $this->field('phpbb_topics', 'topic_last_post_subject', 'topic_id = 10'));
@@ -231,10 +231,10 @@ class title_repairer_test extends tags_base
 		$plans = iterator_to_array($repairer->preview(2, '[OLD]'));
 		self::assertLessThanOrEqual(6, $this->db->sql_num_queries() - $before_queries);
 		self::assertCount(102, $plans);
-		$repairer->apply($plans[0]);
+		$repairer->apply_batch([$plans[0]]);
 		$remaining = iterator_to_array($repairer->preview(2, '[OLD]'));
 		self::assertCount(101, $remaining);
-		$repairer->apply($remaining[0]);
+		$repairer->apply_batch([$remaining[0]]);
 		self::assertSame('Topic 1000', $this->field('phpbb_topics', 'topic_title', 'topic_id = 1000'));
 	}
 
@@ -248,7 +248,7 @@ class title_repairer_test extends tags_base
 			WHERE config_name = 'board_disable'";
 		$this->db->sql_query($sql);
 		$this->expectException(\RuntimeException::class);
-		$repairer->apply($plan);
+		$repairer->apply_batch([$plan]);
 	}
 
 	public function test_force_bypasses_live_board_check(): void
@@ -280,7 +280,7 @@ class title_repairer_test extends tags_base
 			'caches' => 0,
 			'skipped' => 0,
 			'conflicts' => 0,
-		], $repairer->apply($plans[1]));
+		], $repairer->apply_batch([$plans[1]]));
 		self::assertSame('[OLD] First', $this->field('phpbb_posts', 'post_subject', 'post_id = 100'));
 		$sql = 'UPDATE phpbb_topics
 			SET topic_moved_id = 0
@@ -291,7 +291,7 @@ class title_repairer_test extends tags_base
 			WHERE topic_id = 11";
 		$this->db->sql_query($sql);
 		$plans = iterator_to_array($repairer->preview(2, '[OLD]'));
-		self::assertSame(0, $repairer->apply($plans[1])['subjects']);
+		self::assertSame(0, $repairer->apply_batch([$plans[1]])['subjects']);
 	}
 
 	public function test_blank_results_and_other_forums_preserved(): void
@@ -313,7 +313,7 @@ class title_repairer_test extends tags_base
 		$plans = iterator_to_array($repairer->preview(2, '[OLD]'));
 		self::assertCount(2, $plans);
 		self::assertSame([], $plans[1]['changes']);
-		self::assertSame(1, $repairer->apply($plans[0])['skipped']);
+		self::assertSame(1, $repairer->apply_batch([$plans[0]])['skipped']);
 		self::assertSame('[OLD] ', $this->field('phpbb_posts', 'post_subject', 'post_id = 100'));
 		self::assertSame('[OLD] Other forum', $this->field('phpbb_topics', 'topic_title', 'topic_id = 12'));
 	}

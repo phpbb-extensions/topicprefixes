@@ -395,7 +395,7 @@ class search_listener_test extends \phpbb_test_case
 		}
 	}
 
-	public function filtered_search_without_rendered_rows_data(): array
+	public static function filtered_search_without_rendered_rows_data(): array
 	{
 		return [
 			'no topic matches both selected tags' => [[1, 2], 'topics', []],
@@ -583,7 +583,7 @@ class search_listener_test extends \phpbb_test_case
 		]));
 	}
 
-	public function sphinx_combined_tag_search_data(): array
+	public static function sphinx_combined_tag_search_data(): array
 	{
 		return [
 			'keywords from the search form' => ['security', ''],

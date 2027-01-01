@@ -145,7 +145,10 @@ class simple_test extends \phpbb_test_case
 		self::assertTrue($this->create_extension()->is_enableable());
 	}
 
-	protected function configure_container(bool $legacy_column, bool $board_disabled, ?string $extension_state = null): void
+	/**
+	 * @param string|null $extension_state Serialized state, or null for an unconfigured extension
+	 */
+	protected function configure_container(bool $legacy_column, bool $board_disabled, $extension_state = null): void
 	{
 		$configured = [];
 		if ($extension_state !== null)

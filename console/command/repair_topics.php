@@ -232,7 +232,7 @@ class repair_topics extends command
 			$io->warning($this->language->lang('CLI_TOPIC_RECOVERY_WARNING'));
 			foreach ($groups as $group)
 			{
-				$prefix = $this->format_prefix_label(manager::decode_name($group['prefix']));
+				$prefix = $this->format_prefix_label($group['prefix']);
 				$tag_names = OutputFormatter::escape(implode(', ', $group['tag_names']));
 				$io->section($this->language->lang(
 					'CLI_TOPIC_RECOVERY_GROUP',

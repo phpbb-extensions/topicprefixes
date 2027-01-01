@@ -351,30 +351,56 @@ class search_listener_test extends \phpbb_test_case
 		];
 	}
 
-	public function test_filtered_empty_search_keeps_clear_action(): void
+	/**
+	 * @dataProvider filtered_search_without_rendered_rows_data
+	 */
+	public function test_filtered_search_keeps_translated_controls_without_rendered_rows(array $ids, string $mode, array $rowset): void
 	{
-		list($listener, $manager, $assignments, $filter, $renderer, $request, $template) = $this->listener();
-		$request->method('variable')->willReturn('1');
-		$manager->method('resolve_search_tags_for_forums')->willReturn($this->search_tags([1]));
+		list($listener, $manager, $assignments, $filter, $renderer, $request, $template, $language) = $this->listener();
+		$tags = $this->search_tags($ids);
+		$clear_url = './search.php?sr=' . $mode . '&amp;author_id=7';
+		$filtered_url = $clear_url . '&amp;tags=' . implode(',', $ids);
+		$badges = array_map(static function ($id) {
+			return ['TAG_ID' => $id, 'TAG_NAME' => 'Tag ' . $id];
+		}, $ids);
+		$request->method('variable')->willReturnCallback(static function ($name, $default) use ($ids) {
+			return $name === 'tags' ? implode(',', $ids) : $default;
+		});
+		$manager->method('resolve_search_tags_for_forums')->willReturn($tags);
 		$filter->method('topic_id_tags_condition')->willReturn('TAG_CONDITION');
-		$renderer->method('url_with_tags')->willReturn('./search.php?sr=topics&amp;tags=1');
-		$renderer->expects(self::once())->method('render_for_url')->willReturn([]);
-		$assignments->method('get_tags_for_topics')->with([])->willReturn([]);
-		$template->expects(self::once())->method('assign_vars')->with(self::callback(static function ($vars) {
-			return $vars['S_SEARCH_TOPIC_TAG_FILTERED'] === true
-				&& $vars['SEARCH_TOPIC_TAG_FILTERS'] === []
-				&& $vars['U_CLEAR_SEARCH_TOPIC_TAG_FILTERS'] === './search.php?sr=topics';
-		}));
+		$renderer->method('url_with_tags')->with($clear_url, $ids)->willReturn($filtered_url);
+		$renderer->expects(self::once())->method('render_for_url')->with($tags, $clear_url, $ids)->willReturn($badges);
+		$assignments->expects($rowset ? self::once() : self::never())->method('get_tags_for_topics')->willReturn([]);
+		$language->expects(self::once())->method('add_lang')->with('topic_prefixes', 'phpbb/topicprefixes');
+		$template->expects(self::once())->method('assign_vars')->with([
+			'S_SEARCH_TOPIC_TAG_FILTERED' => true,
+			'SEARCH_TOPIC_TAG_FILTERS' => $badges,
+			'U_CLEAR_SEARCH_TOPIC_TAG_FILTERS' => $clear_url,
+		]);
 
 		$listener->filter_backend(new \phpbb\event\data([
-			'type' => 'topics', 'post_visibility' => 'VISIBLE', 'search_key_array' => [],
+			'type' => $mode, 'post_visibility' => 'VISIBLE', 'search_key_array' => [],
 		]));
-		$listener->preserve_filter_url(new \phpbb\event\data([
-			'u_search' => './search.php?sr=topics', 'show_results' => 'topics',
-		]));
-		$listener->load_search_tags(new \phpbb\event\data([
-			'rowset' => [], 'show_results' => 'topics',
-		]));
+		$url = new \phpbb\event\data([
+			'u_search' => $clear_url, 'show_results' => $mode,
+		]);
+		$listener->preserve_filter_url($url);
+		self::assertSame($filtered_url, $url['u_search']);
+
+		if ($rowset)
+		{
+			$listener->load_search_tags(new \phpbb\event\data([
+				'rowset' => $rowset, 'show_results' => $mode, 'zebra' => ['foe' => [7]],
+			]));
+		}
+	}
+
+	public function filtered_search_without_rendered_rows_data(): array
+	{
+		return [
+			'no topic matches both selected tags' => [[1, 2], 'topics', []],
+			'all posts are hidden as foe posts' => [[1], 'posts', [['topic_id' => 42, 'poster_id' => 7]]],
+		];
 	}
 
 	public function test_tag_only_search_forces_topics_and_supplies_ids(): void
@@ -538,20 +564,31 @@ class search_listener_test extends \phpbb_test_case
 		$listener->configure_search_form(new \phpbb\event\data([]));
 	}
 
-	public function test_sphinx_rejects_combined_tag_search(): void
+	/**
+	 * @dataProvider sphinx_combined_tag_search_data
+	 */
+	public function test_sphinx_rejects_combined_tag_search(string $keywords, string $add_keywords): void
 	{
 		list($listener, $manager, $assignments, $filter, $renderer, $request, $template, $language, $auth, $config) = $this->listener();
 		$config['search_type'] = '\\phpbb\\search\\fulltext_sphinx';
-		$request->method('variable')->willReturnCallback(static function ($name, $default) {
-			return $name === 'tags' ? '1' : $default;
+		$request->method('variable')->willReturnCallback(static function ($name, $default) use ($add_keywords) {
+			return ['tags' => '1', 'add_keywords' => $add_keywords][$name] ?? $default;
 		});
 		$manager->method('resolve_search_tags_for_forums')->willReturn($this->search_tags([1]));
 		$language->method('lang')->with('TOPIC_TAG_SEARCH_SPHINX_UNSUPPORTED')->willReturn('Unsupported');
 
 		$this->setExpectedTriggerError(E_USER_NOTICE, 'Unsupported');
 		$listener->validate_submission(new \phpbb\event\data([
-			'keywords' => 'security', 'author' => '', 'author_id' => 0, 'search_id' => '', 'submit' => true,
+			'keywords' => $keywords, 'author' => '', 'author_id' => 0, 'search_id' => '', 'submit' => true,
 		]));
+	}
+
+	public function sphinx_combined_tag_search_data(): array
+	{
+		return [
+			'keywords from the search form' => ['security', ''],
+			'keywords from search these results' => ['', 'security'],
+		];
 	}
 
 	protected function listener(array $forum_ids = [2], array $locked_forums = []): array

@@ -202,7 +202,7 @@ class topic_repairer extends title_repairer
 	 * @param array  $tags  Tag rows available in the topic's forum
 	 * @return array|null Matched stored prefix, display prefix, and tags, or null when unmatched
 	 */
-	protected function match_prefix(string $title, array $tags): ?array
+	protected function match_prefix(string $title, array $tags)
 	{
 		$states = [0 => ['' => []]];
 		$matches = [];

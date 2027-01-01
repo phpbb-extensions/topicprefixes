@@ -32,12 +32,13 @@ class repair_topics_test extends \phpbb_test_case
 	/**
 	 * Create a command tester with mocked repair services.
 	 *
-	 * @param array $recovery Recovery preview plans
-	 * @param array $titles   Title preview plans
-	 * @param array $replies  Reply preview plans
+	 * @param array      $recovery Recovery preview plans
+	 * @param array      $titles   Title preview plans
+	 * @param array      $replies  Reply preview plans
+	 * @param array|null $forums   Forums to offer, or null for the default fixture
 	 * @return CommandTester Configured command tester
 	 */
-	protected function create_tester(array $recovery = [], array $titles = [], array $replies = [], ?array $forums = null): CommandTester
+	protected function create_tester(array $recovery = [], array $titles = [], array $replies = [], $forums = null): CommandTester
 	{
 		global $phpbb_root_path, $phpEx;
 		$loader = new \phpbb\language\language_file_loader($phpbb_root_path, $phpEx);
